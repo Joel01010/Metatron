@@ -236,6 +236,17 @@ class Metatron:
         if not text:
             return
         actual = self.speech.status().get("actual_device") or {}
+        try:
+            self._record_transcript(payload, text, actual)
+        except Exception as exc:
+            # The bus swallows subscriber errors, so a failed write would lose
+            # the dictation silently. Report it on the memory-only lane, which
+            # still works when SQLite is the thing that failed. Never log text.
+            self.bus.emit_ephemeral("history.record_failed", "dictation", {
+                "error": type(exc).__name__, "message": str(exc)[:200],
+            })
+
+    def _record_transcript(self, payload: dict[str, Any], text: str, actual: dict[str, Any]) -> None:
         self.history.record(
             text, raw_text=str(payload.get("raw_text") or ""),
             app_id=str(payload.get("app_id") or ""), app_name=str(payload.get("app_name") or ""),
@@ -541,6 +552,12 @@ class Metatron:
         agent_id = str(task.get("agent_id") or "").strip()
         if not agent_id:
             raise ValueError("task must be assigned to an agent before it can run")
+        # One card, one live run: a second Run would submit the same work twice.
+        if task.get("status") == "running" or any(
+            r["state"] in {"queued", "leased", "running", "waiting"}
+            for r in self.runs.list(task_id, 50)
+        ):
+            raise RuntimeError("task already has an active run; refresh or cancel it first")
         run = self.runs.create(task_id, agent_id, {"source": "dashboard", "task_title": task.get("title")})
         self.runs.set_state(run["id"], "running", "user")
         try:

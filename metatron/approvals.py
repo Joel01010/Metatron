@@ -50,6 +50,13 @@ class ApprovalStore:
         current = self.get(approval_id)
         if current["status"] != "pending":
             return current
+        # Expiry is also swept by maintenance, but a decision must never be
+        # honoured after its own deadline even if that sweep has not run yet.
+        expires = current.get("expires_at")
+        if expires is not None and float(expires) <= time.time():
+            self.db.execute("UPDATE approvals SET status='expired',decided_at=? WHERE id=?", (time.time(), approval_id))
+            self.bus.emit("approval.decided", actor, {"approval_id": approval_id, "status": "expired"})
+            return self.get(approval_id)
         status = "approved" if approved else "denied"
         self.db.execute("UPDATE approvals SET status=?,decided_at=? WHERE id=?", (status, time.time(), approval_id))
         self.bus.emit("approval.decided", actor, {"approval_id": approval_id, "status": status})

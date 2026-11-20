@@ -108,6 +108,8 @@ class SpeechRuntime:
             if self.running:
                 return self.status()
             self._model_reservation = self._reservation_for_model(self.settings.model)
+            # Eviction must kill the real sidecar, not just clear accounting.
+            self.broker.set_unload_callback(self._model_reservation, self._terminate_process)
             self.broker.load(self._model_reservation)
             stderr: Any = subprocess.DEVNULL
             if self.log_path:
@@ -129,12 +131,18 @@ class SpeechRuntime:
             self._reader.start()
         # Most compatible engines answer ping and list_ov_devices.  Configure
         # only after protocol startup so fallback is explicit and observable.
-        self._privacy_runtime_supported = None
-        self._privacy_rule_signature = ''
-        self.request('ping', {}, timeout_s=10)
-        self._configure_best_device()
-        self._apply_config()
-        self.refresh_personalization()
+        try:
+            self._privacy_runtime_supported = None
+            self._privacy_rule_signature = ''
+            self.request('ping', {}, timeout_s=10)
+            self._configure_best_device()
+            self._apply_config()
+            self.refresh_personalization()
+        except Exception:
+            # A failed handshake must not keep charging RAM for a sidecar that
+            # is dead or unusable.
+            self.stop()
+            raise
         self.bus.emit('speech.runtime.started', 'speech', {'pid': self.pid, 'device': self._actual_device})
         return self.status()
 
@@ -357,6 +365,40 @@ class SpeechRuntime:
         if not response.get('ok', False):
             err = response.get('error') or {}; raise RuntimeError(str(err.get('message') or 'speech runtime error'))
         return response.get('result')
+
+    def _terminate_process(self) -> None:
+        """Teardown used by broker eviction: no broker re-entry, no self._lock.
+
+        start() holds self._lock while calling broker.load(), so taking it here
+        would deadlock against the evicting thread. The reader thread is not
+        joined for the same reason; closing stdout ends it.
+        """
+        proc = self._proc
+        self._proc = None
+        if proc is not None:
+            if proc.poll() is None:
+                try:
+                    if proc.stdin: proc.stdin.close()
+                except Exception: pass
+                proc.terminate()
+                try: proc.wait(timeout=3)
+                except Exception:
+                    proc.kill()
+                    try: proc.wait(timeout=2)
+                    except Exception: pass
+            for pipe in (proc.stdin, proc.stdout):
+                try:
+                    if pipe and not pipe.closed: pipe.close()
+                except Exception: pass
+        self._reader = None
+        if self._job is not None:
+            self._job.close(); self._job = None
+        if self._stderr is not None:
+            try: self._stderr.close()
+            except Exception: pass
+            self._stderr = None
+        self._selected_device = None; self._device_candidates = []; self._actual_device = None
+        self._last_state = 'OFFLINE'
 
     def stop(self) -> dict[str, Any]:
         with self._lock:

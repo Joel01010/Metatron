@@ -180,6 +180,12 @@ class Database:
         # transactions for multi-step mutations.
         self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
+        # These pragmas are per-connection, not stored in the file, so they must
+        # be applied on every open and not only inside the migration script.
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA synchronous=NORMAL")
+        self._conn.execute("PRAGMA foreign_keys=ON")
+        self._conn.execute("PRAGMA busy_timeout=3000")
         try:
             with self._lock:
                 self._migrate_locked()

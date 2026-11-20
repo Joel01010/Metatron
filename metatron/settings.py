@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from copy import deepcopy
 from typing import Any
 
@@ -319,6 +320,9 @@ class SettingsStore:
     def __init__(self, db: Any, bus: Any | None = None):
         self.db = db
         self.bus = bus
+        # Every write replaces the whole settings blob, so read-modify-write
+        # must be serialised or two concurrent section saves lose one of them.
+        self._write_lock = threading.RLock()
 
     def all(self) -> dict[str, Any]:
         saved = self.db.get_setting("app.settings", {}) or {}
@@ -349,29 +353,31 @@ class SettingsStore:
             raise ValueError(f"unknown settings section {section!r}")
         if not isinstance(values, dict):
             raise TypeError("settings values must be an object")
-        data = self.all()
-        allowed = DEFAULT_SETTINGS[section]
-        target = dict(data.get(section) or {})
-        unknown = sorted(set(values) - set(allowed))
-        if unknown:
-            raise ValueError(f"unknown setting(s) in {section}: {', '.join(unknown)}")
-        for key, value in values.items():
-            target[key] = _validate_setting(section, key, value, allowed[key])
-        data[section] = target
-        self.db.set_setting("app.settings", data)
+        with self._write_lock:
+            data = self.all()
+            allowed = DEFAULT_SETTINGS[section]
+            target = dict(data.get(section) or {})
+            unknown = sorted(set(values) - set(allowed))
+            if unknown:
+                raise ValueError(f"unknown setting(s) in {section}: {', '.join(unknown)}")
+            for key, value in values.items():
+                target[key] = _validate_setting(section, key, value, allowed[key])
+            data[section] = target
+            self.db.set_setting("app.settings", data)
         if self.bus is not None:
             self.bus.emit("settings.changed", "user", {"section": section, "values": target})
         return deepcopy(target)
 
     def reset(self, section: str | None = None) -> dict[str, Any]:
-        data = self.all()
-        if section is None:
-            data = deepcopy(DEFAULT_SETTINGS)
-        else:
-            if section not in DEFAULT_SETTINGS:
-                raise ValueError(f"unknown settings section {section!r}")
-            data[section] = deepcopy(DEFAULT_SETTINGS[section])
-        self.db.set_setting("app.settings", data)
+        with self._write_lock:
+            data = self.all()
+            if section is None:
+                data = deepcopy(DEFAULT_SETTINGS)
+            else:
+                if section not in DEFAULT_SETTINGS:
+                    raise ValueError(f"unknown settings section {section!r}")
+                data[section] = deepcopy(DEFAULT_SETTINGS[section])
+            self.db.set_setting("app.settings", data)
         if self.bus is not None:
             self.bus.emit("settings.reset", "user", {"section": section})
         return deepcopy(data if section is None else data[section])
