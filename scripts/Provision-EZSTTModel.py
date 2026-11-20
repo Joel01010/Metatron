@@ -115,30 +115,14 @@ def main() -> int:
             raise RuntimeError(f"model {args.model!r} is absent from pinned manifest")
 
         if entry.get("status") == "installed" and model_dir.is_dir():
-            request("select_model", {"id": args.model, "device": args.device}, timeout=20)
-            # READY is emitted once, from the loader thread. Waiting only for a
-            # future event loses it when the load finishes before we start
-            # waiting (4.8s cached load vs the 900s timeout burn seen in qual).
-            # get_config carries the current state, so poll it as the authority.
-            deadline = time.monotonic() + min(args.timeout, 900)
-            while True:
-                if proc.poll() is not None:
-                    raise RuntimeError(f"EZSTT exited during model load (code {proc.returncode})")
-                state = str(request("get_config", timeout=20).get("state") or "")
-                if state == "READY":
-                    break
-                if state == "ERROR":
-                    raise RuntimeError("EZSTT reported ERROR while loading the model")
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"timed out waiting for READY (last state {state!r})")
-                try:
-                    ev = events.get(timeout=0.5)
-                except queue.Empty:
-                    continue
-                if ev.get("state") == "READY":
-                    break
-                if ev.get("state") == "ERROR":
-                    raise RuntimeError(f"EZSTT model load failed: {ev.get('detail')}")
+            # The engine compiles on boot too. Issuing select_model mid-compile
+            # starts a second concurrent load and the READY for it never lands.
+            # The request loop is also blocked while compiling, so polling
+            # get_config there times out. Wait for boot to settle first.
+            wait_event(lambda e: e.get("state") in ("READY", "NO_MODEL", "ERROR"),
+                       min(args.timeout, 900), "boot to settle")
+            request("select_model", {"id": args.model, "device": args.device}, timeout=60)
+            wait_event(lambda e: e.get("state") == "READY", min(args.timeout, 900), "READY after existing model load")
             print(f"PASS: existing {args.model} verified/loaded on {args.device}")
             return 0
 
