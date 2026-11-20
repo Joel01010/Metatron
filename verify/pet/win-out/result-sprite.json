@@ -1,0 +1,224 @@
+{
+ "uiDir": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\ui",
+ "mode": "sprite",
+ "runs": [
+  {
+   "state": "idle",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-idle.png",
+   "read": {
+    "spriteOk": true,
+    "state": "idle",
+    "slow": false,
+    "frozen": false,
+    "spriteDisplay": "block",
+    "bgPos": "-214.133px 0px",
+    "bgSize": "428.3px 522px",
+    "row": "0",
+    "animDur": "1.1s",
+    "bodyDisplay": "none",
+    "visibleCount": 2,
+    "rect": [
+     59.02,
+     63.05
+    ]
+   }
+  },
+  {
+   "state": "listening",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-listening.png",
+   "read": {
+    "spriteOk": true,
+    "state": "listening",
+    "slow": false,
+    "frozen": false,
+    "spriteDisplay": "block",
+    "bgPos": "-53.5333px -348px",
+    "bgSize": "428.3px 522px",
+    "row": "6",
+    "animDur": "1.1s",
+    "bodyDisplay": "none",
+    "visibleCount": 2,
+    "rect": [
+     58.71,
+     62.77
+    ]
+   }
+  },
+  {
+   "state": "thinking",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-thinking.png",
+   "read": {
+    "spriteOk": true,
+    "state": "thinking",
+    "slow": false,
+    "frozen": false,
+    "spriteDisplay": "block",
+    "bgPos": "-160.6px -464px",
+    "bgSize": "428.3px 522px",
+    "row": "8",
+    "animDur": "1.1s",
+    "bodyDisplay": "none",
+    "visibleCount": 2,
+    "rect": [
+     58.12,
+     62.24
+    ]
+   }
+  },
+  {
+   "state": "speaking",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-speaking.png",
+   "read": {
+    "spriteOk": true,
+    "state": "speaking",
+    "slow": false,
+    "frozen": false,
+    "spriteDisplay": "block",
+    "bgPos": "0px -174px",
+    "bgSize": "428.3px 522px",
+    "row": "3",
+    "animDur": "1.1s",
+    "bodyDisplay": "none",
+    "visibleCount": 2,
+    "rect": [
+     57.15,
+     61.35
+    ]
+   }
+  },
+  {
+   "state": "error",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-error.png",
+   "read": {
+    "spriteOk": true,
+    "state": "error",
+    "slow": false,
+    "frozen": false,
+    "spriteDisplay": "block",
+    "bgPos": "-160.6px -290px",
+    "bgSize": "428.3px 522px",
+    "row": "5",
+    "animDur": "1.1s",
+    "bodyDisplay": "none",
+    "visibleCount": 2,
+    "rect": [
+     55.89,
+     60.2
+    ]
+   }
+  }
+ ],
+ "frames": [
+  {
+   "state": "idle",
+   "k": 0,
+   "t": 0,
+   "bgPos": "-214.133px 0px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-idle-0.png"
+  },
+  {
+   "state": "idle",
+   "k": 1,
+   "t": 180,
+   "bgPos": "0px 0px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-idle-1.png"
+  },
+  {
+   "state": "idle",
+   "k": 2,
+   "t": 360,
+   "bgPos": "-53.5333px 0px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-idle-2.png"
+  },
+  {
+   "state": "idle",
+   "k": 3,
+   "t": 540,
+   "bgPos": "-107.067px 0px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-idle-3.png"
+  },
+  {
+   "state": "idle",
+   "k": 4,
+   "t": 720,
+   "bgPos": "-214.133px 0px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-idle-4.png"
+  },
+  {
+   "state": "idle",
+   "k": 5,
+   "t": 900,
+   "bgPos": "-267.667px 0px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-idle-5.png"
+  },
+  {
+   "state": "speaking",
+   "k": 0,
+   "t": 0,
+   "bgPos": "-107.067px -174px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-speaking-0.png"
+  },
+  {
+   "state": "speaking",
+   "k": 1,
+   "t": 180,
+   "bgPos": "-160.6px -174px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-speaking-1.png"
+  },
+  {
+   "state": "speaking",
+   "k": 2,
+   "t": 360,
+   "bgPos": "-267.667px -174px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-speaking-2.png"
+  },
+  {
+   "state": "speaking",
+   "k": 3,
+   "t": 540,
+   "bgPos": "0px -174px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-speaking-3.png"
+  },
+  {
+   "state": "speaking",
+   "k": 4,
+   "t": 720,
+   "bgPos": "-107.067px -174px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-speaking-4.png"
+  },
+  {
+   "state": "speaking",
+   "k": 5,
+   "t": 900,
+   "bgPos": "-160.6px -174px",
+   "png": "C:\\Users\\joel0\\Projects\\E.O.P\\.hermes\\prototype\\profiles\\e-o-p\\cache\\pet-verify\\out\\sprite-frames-speaking-5.png"
+  }
+ ],
+ "reduceMotion": {
+  "samples": [
+   "0px 0px",
+   "0px 0px",
+   "0px 0px",
+   "0px 0px",
+   "0px 0px"
+  ],
+  "frozen": true,
+  "last": {
+   "spriteOk": true,
+   "state": "idle",
+   "slow": false,
+   "frozen": true,
+   "spriteDisplay": "block",
+   "bgPos": "0px 0px",
+   "bgSize": "428.3px 522px",
+   "row": "0",
+   "animDur": "0s",
+   "bodyDisplay": "none",
+   "visibleCount": 2,
+   "rect": [
+    53.5,
+    58
+   ]
+  }
+ }
+}
