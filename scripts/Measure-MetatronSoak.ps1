@@ -29,6 +29,11 @@ if(-not $AppExe){throw 'Built Metatron executable not found'}
 if($DurationMinutes -lt 1){throw 'DurationMinutes must be at least 1'}
 if($IntervalSeconds -lt 1){throw 'IntervalSeconds must be at least 1'}
 
+# Isolated profile: the operator's real settings (speech auto-start, saved
+# history) must not drive extra workers during a leak measurement.
+$oldDataDir=$env:METATRON_DATA_DIR
+$env:METATRON_DATA_DIR=(Join-Path $OutDir 'soak-profile')
+New-Item -ItemType Directory -Force $env:METATRON_DATA_DIR | Out-Null
 $p=Start-Process $AppExe -PassThru
 try {
     Start-Sleep $WarmupSeconds
@@ -52,6 +57,7 @@ try {
     if($LASTEXITCODE -ne 0){throw 'Soak/leak gate failed'}
 }
 finally {
+    $env:METATRON_DATA_DIR=$oldDataDir
     try {
         $p.CloseMainWindow() | Out-Null
         Start-Sleep 2

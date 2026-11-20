@@ -23,7 +23,7 @@ def test_theme_presets_and_semantic_contract_are_present():
     js = (ROOT / "ui" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "ui" / "styles.css").read_text(encoding="utf-8")
     html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
-    for theme in ("spectral-rose", "obsidian", "aurora", "ember", "porcelain"):
+    for theme in ("eop", "spectral-rose", "obsidian", "aurora", "ember", "porcelain"):
         assert f"'{theme}'" in js
     for token in (
         "--bg-base", "--surface-1", "--border-subtle", "--text-primary",
@@ -51,7 +51,7 @@ def test_theme_import_is_allowlisted_and_has_no_css_injection_path():
 def test_theme_settings_validation_and_backward_compatibility():
     store = SettingsStore(DummyDB())
     app = store.get("appearance")
-    assert app["theme"] == "spectral-rose"
+    assert app["theme"] == "eop"  # E.O.P/Ezra tokens are the product default
     assert app["density"] == "comfortable"
     store.set("appearance", {"theme": "metatron"})  # legacy v1.4 ID remains accepted
     assert store.get("appearance")["theme"] == "metatron"

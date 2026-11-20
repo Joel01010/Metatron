@@ -1,9 +1,9 @@
 :root {
   color-scheme: dark;
-  --app-background: #080607;
-  --app-surface: #171014;
-  --app-accent: #ff8f9c;
-  --app-core: #ffc65c;
+  --app-background: #0b1120;
+  --app-surface: #1e293b;
+  --app-accent: #6366f1;
+  --app-core: #22d3ee;
   --material-opacity: 90%;
   --border-opacity: 26%;
   --neutral-border-opacity: 11%;
@@ -66,6 +66,16 @@
   --density-y: 1;
 }
 
+/* E.O.P / Ezra tokens: glassy slate over near-black navy, indigo + cyan signal.
+   Source: E.O.P design/tokens/tokens.ts (MIT). CSP blocks web fonts, so Inter
+   applies only when installed; the system stack is the fallback. */
+:root[data-theme="eop"] {
+  --app-background: #0b1120;
+  --app-surface: #1e293b;
+  --app-accent: #6366f1;
+  --app-core: #22d3ee;
+}
+
 :root[data-theme="obsidian"] {
   --app-background: #08090a;
   --app-surface: #14171a;
@@ -122,7 +132,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; min-width: 100%; min-height: 100%; }
-html { background: var(--bg-base); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+html { background: var(--bg-base); font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; }
 body {
   overflow: hidden;
   background:

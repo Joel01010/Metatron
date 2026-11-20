@@ -39,11 +39,12 @@ DEFAULT_PETS: list[dict[str, Any]] = [
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "appearance": {
-        "theme": "spectral-rose",
-        "accent": "#ff8f9c",
-        "gold": "#ffc65c",
-        "background": "#080607",
-        "surface_tint": "#171014",
+        # E.O.P / Ezra design tokens (design/tokens/tokens.ts, MIT).
+        "theme": "eop",
+        "accent": "#6366f1",
+        "gold": "#22d3ee",
+        "background": "#0b1120",
+        "surface_tint": "#1e293b",
         "material_strength": 0.70,
         "border_strength": 0.54,
         "glow_strength": 0.78,
@@ -155,7 +156,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
 
 ENUMS = {
-    ("appearance", "theme"): {"metatron", "spectral-rose", "obsidian", "aurora", "ember", "porcelain", "custom"},
+    ("appearance", "theme"): {"eop", "metatron", "spectral-rose", "obsidian", "aurora", "ember", "porcelain", "custom"},
     ("appearance", "density"): {"compact", "comfortable", "spacious"},
     ("appearance", "radius_style"): {"crisp", "balanced", "soft"},
     ("appearance", "motion_style"): {"minimal", "balanced", "expressive"},

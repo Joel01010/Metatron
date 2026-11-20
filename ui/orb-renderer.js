@@ -7,7 +7,8 @@
   const floating = !new URLSearchParams(location.search).has('dashboard');
   window.__METATRON_FLOATING_ORB__ = floating;
 
-  const gl = canvas.getContext('webgl2', {
+  let gl = null;
+  try { gl = canvas.getContext('webgl2', {
     alpha: true,
     antialias: false,
     depth: false,
@@ -15,14 +16,14 @@
     premultipliedAlpha: true,
     powerPreference: 'low-power',
     preserveDrawingBuffer: false,
-  });
-  if (!gl) {
-    // Companion-only fallback: the product remains usable in Pet mode when
+  }); } catch (e) { gl = null; }
+  function fallback2D(reason) {
+    // 2D core + companions fallback: the product remains usable in Pet mode when
     // WebGL2 is disabled by policy/driver.  We deliberately avoid creating a
     // second renderer; this is the same Presence document using lightweight DOM.
     canvas.hidden = true;
     const fallback = {
-      state:'idle', presenceEnabled:true, presenceMode:'orb', desktopPets:true, dashboardPets:true,
+      state:'idle', presenceEnabled:true, presenceMode:'orb', desktopOrb:true, dashboardOrb:true, desktopPets:true, dashboardPets:true,
       reduceMotion:false, motionStyle:'balanced',
       companions:{enabled:false,reaction_gain:1,pointer_interaction:true,performance_policy:'adaptive',pets:[]},
     };
@@ -46,7 +47,8 @@
         node.style.transform=`translate(${(slot[0]*innerWidth).toFixed(1)}px,${(slot[1]*innerHeight).toFixed(1)}px) translate(-50%,-50%)`;
         node.hidden=!pet.enabled||!allowsPets();
       });
-      stateLabel.textContent = allowsPets() ? `${fallback.state} · companion fallback` : '3D core unavailable';
+      stateLabel.textContent = `${fallback.state} · 2D core`;
+      stateLabel.title = reason;
     };
     const ingest = ev => {
       if(!ev||typeof ev!=='object')return; const topic=ev.topic||'',data=ev.payload||ev;
@@ -61,11 +63,48 @@
       if(topic==='assistant.thinking.started')fallback.state='thinking'; if(topic==='tts.started')fallback.state='speaking'; if(topic==='tts.finished')fallback.state='idle';
       sync();
     };
+    // The core must still render without WebGL2 (software rendering, driver
+    // policy) or after a shader failure. Previously this drew nothing at all.
+    const flat=document.createElement('canvas');
+    flat.id='orb-2d'; flat.style.cssText='position:fixed;inset:0;width:100%;height:100%';
+    document.body.insertBefore(flat,companionRoot);
+    const cx=flat.getContext('2d');
+    const allowsOrb=()=>fallback.presenceEnabled&&['orb','both'].includes(fallback.presenceMode)&&(floating?fallback.desktopOrb:fallback.dashboardOrb);
+    const sizeFlat=()=>{const d=Math.min(devicePixelRatio||1,1.5);flat.width=Math.max(1,Math.round(innerWidth*d));flat.height=Math.max(1,Math.round(innerHeight*d));};
+    sizeFlat(); addEventListener('resize',sizeFlat,{passive:true});
+    let flatAccent='#6366f1',flatCore='#22d3ee';
+    const drawFlat=now=>{
+      const w=flat.width,h=flat.height;
+      cx.clearRect(0,0,w,h);
+      if(cx&&allowsOrb()){
+        const live=['listening','speaking','thinking','transcribing'].includes(fallback.state);
+        const amp=fallback.reduceMotion?0:(live?.055:.026);
+        const rad=Math.min(w,h)*.30*(1+amp*Math.sin(now*.0016));
+        const g=cx.createRadialGradient(w/2,h/2,rad*.12,w/2,h/2,rad*1.85);
+        g.addColorStop(0,flatCore); g.addColorStop(.38,flatAccent); g.addColorStop(1,'rgba(11,17,32,0)');
+        cx.globalAlpha=.92; cx.fillStyle=g;
+        cx.beginPath(); cx.arc(w/2,h/2,rad*1.85,0,Math.PI*2); cx.fill();
+        cx.globalAlpha=.55; cx.lineWidth=Math.max(1,rad*.022); cx.strokeStyle=flatCore;
+        for(let i=0;i<3;i++){
+          const rr=rad*(1.06+i*.16), spin=fallback.reduceMotion?0:now*.00022*(i+1);
+          cx.beginPath(); cx.ellipse(w/2,h/2,rr,rr*(.30+i*.12),spin,0,Math.PI*2); cx.stroke();
+        }
+        cx.globalAlpha=1;
+      }
+      requestAnimationFrame(drawFlat);
+    };
+    requestAnimationFrame(drawFlat);
+    if(stateLabel){
+      stateLabel.style.cssText='display:block;position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:2;font:600 9px/1.4 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;background:rgba(11,17,32,.72);border:1px solid rgba(148,163,184,.28);border-radius:999px;padding:3px 8px;pointer-events:none';
+    }
     addEventListener('resize',sync,{passive:true});
-    window.metatronOrb={ingest,state:()=>JSON.parse(JSON.stringify(fallback)),simulateUser:()=>ingest({topic:'speech.user.started',payload:{}}),simulateAI:()=>ingest({topic:'tts.started',payload:{}}),simulateTask:()=>sync(),setVisible:()=>{}};
+    window.metatronOrb={pixelProbe:()=>{try{const d=cx.getImageData(0,0,flat.width,flat.height).data;let lit=0;for(let i=0;i<d.length;i+=4){if(d[i+3]>8&&(d[i]+d[i+1]+d[i+2])>24)lit++;}return{mode:'2d',lit,total:flat.width*flat.height};}catch(e){return{mode:'2d',lit:0,error:String(e&&e.message||e)};}},ingest,state:()=>JSON.parse(JSON.stringify(fallback)),simulateUser:()=>ingest({topic:'speech.user.started',payload:{}}),simulateAI:()=>ingest({topic:'tts.started',payload:{}}),simulateTask:()=>sync(),setVisible:()=>{}};
+    window.metatronOrb.renderMode='2d';
+    try{parent.postMessage({metatronRenderMode:{mode:'2d',reason}},'*')}catch{}
     sync();
     return;
   }
+  if(!gl){fallback2D('WebGL2 unavailable');return;}
 
   const VERT = `#version 300 es
   precision highp float;
@@ -176,9 +215,9 @@
     vec2 parallax=(uPointer-.5)*vec2(.12,.08)*uParallaxStrength;
     vec3 ro=vec3(parallax.x,parallax.y,2.75);
     vec3 rd=normalize(vec3(uv,-1.75));
-    float active=max(uUser,uAI);
+    float activity=max(uUser,uAI);
     float breathe=.025*sin(uTime*1.35*uCorePulse)+.018*sin(uTime*.47+1.2);
-    float radius=(.78+breathe+.035*active*uInteractionGain)*uOrbScale;
+    float radius=(.78+breathe+.035*activity*uInteractionGain)*uOrbScale;
     float t0,t1; float hit=sphereHit(ro,rd,radius,t0,t1);
     vec3 col=vec3(0.0); float alpha=0.0;
     if(hit>0.5 && uOrbVisible>.01){
@@ -196,7 +235,7 @@
       vec3 ph=ro+rd*t0; vec3 n=normalize(ph);
       float fres=pow(1.0-max(0.0,dot(n,-rd)),2.5);
       vec3 rim=mix(uAccent,uGold,uAI*.7+uSignal*.3);
-      col+=rim*fres*(.42+.9*active*uInteractionGain+.55*uSignal)*uBloom;
+      col+=rim*fres*(.42+.9*activity*uInteractionGain+.55*uSignal)*uBloom;
       alpha=clamp(1.0-trans+fres*.34,.0,.94);
     }
     float d=length(uv);
@@ -204,11 +243,11 @@
     col+=uAccent*halo*.075*uBloom; col+=uGold*halo*(.08+.18*uAI+.10*uSignal)*uBloom;
     float wavePhase=uAI>uUser?d*22.0-uTime*6.5:d*22.0+uTime*5.0;
     float wave=pow(max(0.0,.5+.5*cos(wavePhase)),14.0)*exp(-3.5*abs(d-.88))*uTrailStrength*uOrbVisible;
-    col+=mix(uAccent,uGold,step(uUser,uAI))*wave*active*uInteractionGain*.35*uBloom;
+    col+=mix(uAccent,uGold,step(uUser,uAI))*wave*activity*uInteractionGain*.35*uBloom;
     vec2 cell=floor((uv+vec2(uTime*.004,-uTime*.006))*55.0);
     float rnd=hash21(cell); vec2 local=fract((uv+vec2(uTime*.004,-uTime*.006))*55.0)-.5;
     float sparkle=smoothstep(.055,0.0,length(local))*step(.995-(.013+.004*uQuality)*clamp(uParticles,0.0,1.5),rnd)*uOrbVisible;
-    sparkle*=smoothstep(1.5,.45,d)*(1.0+.8*active);
+    sparkle*=smoothstep(1.5,.45,d)*(1.0+.8*activity);
     col+=mix(uAccent,uGold,rnd)*sparkle*.75*uBloom; alpha=max(alpha,sparkle*.8+halo*.08);
     col=1.0-exp(-col*1.38); col=pow(col,vec3(.82));
     fragColor=vec4(col,clamp(alpha,0.0,.96)*uOrbOpacity*uOrbVisible);
@@ -219,11 +258,18 @@
     if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
     return shader;
   }
-  const program=gl.createProgram();
-  gl.attachShader(program,compile(gl.VERTEX_SHADER,VERT));
-  gl.attachShader(program,compile(gl.FRAGMENT_SHADER,FRAG));
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  let program;
+  try{
+    program=gl.createProgram();
+    gl.attachShader(program,compile(gl.VERTEX_SHADER,VERT));
+    gl.attachShader(program,compile(gl.FRAGMENT_SHADER,FRAG));
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  }catch(err){
+    // Silent blank Presence is the worst outcome: keep a visible core instead.
+    fallback2D('shader pipeline failed: '+String(err&&err.message||err).slice(0,160));
+    return;
+  }
   gl.useProgram(program);
   const U={};
   for(const name of ['uResolution','uTime','uUser','uAI','uState','uSignal','uQuality','uPointer','uAccent','uGold','uOrbScale','uBloom','uPlasma','uParticles','uInteractionGain','uOrbOpacity','uCoreStyle','uCorePulse','uCoreRotation','uCoreComplexity','uCoreShell','uTrailStrength','uParallaxStrength','uOrbVisible']) U[name]=gl.getUniformLocation(program,name);
@@ -234,7 +280,7 @@
   const coreStyles={solar:0,lattice:1,reactor:2};
   const model={
     state:'idle',quality:'balanced',user:0,ai:0,signal:0,taskPulse:0,pointer:[.5,.5],dashboardOpen:false,
-    accent:[1,.24,.31],gold:[1,.69,.16],orbScale:1,bloom:.88,plasma:.82,particles:.78,interactionGain:1,orbOpacity:.96,
+    accent:[.388,.400,.945],gold:[.133,.827,.933],orbScale:1,bloom:.88,plasma:.82,particles:.78,interactionGain:1,orbOpacity:.96,
     reduceMotion:false,motionStyle:'balanced',presenceEnabled:true,presenceMode:'orb',desktopOrb:true,dashboardOrb:true,desktopPets:true,dashboardPets:true,
     coreStyle:'solar',corePulse:.76,coreRotation:.55,coreComplexity:.82,coreShell:.72,trailStrength:.36,parallaxStrength:.68,
     companions:{enabled:false,reaction_gain:1,pointer_interaction:true,performance_policy:'adaptive',pets:[]},pressureUntil:0,
@@ -350,5 +396,5 @@
   function pulseTask(){ingest({topic:'task.created',payload:{}});}
   canvas.addEventListener('click',e=>{if(e.altKey)pulseTask();else e.shiftKey?pulseAI():pulseUser();});
   syncCompanions();
-  window.metatronOrb={ingest,setQuality,applyCustomization,snapshot:()=>JSON.parse(JSON.stringify(model)),simulateUser:pulseUser,simulateAI:pulseAI,simulateTask:pulseTask,setVisible:v=>{running=!!v;}};
+  window.metatronOrb={pixelProbe:()=>{try{const px=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,px);let lit=0;for(let i=0;i<px.length;i+=4){if(px[i+3]>8&&(px[i]+px[i+1]+px[i+2])>24)lit++;}return{mode:'3d',lit,total:canvas.width*canvas.height};}catch(e){return{mode:'3d',lit:0,error:String(e&&e.message||e)};}},ingest,setQuality,applyCustomization,snapshot:()=>JSON.parse(JSON.stringify(model)),simulateUser:pulseUser,simulateAI:pulseAI,simulateTask:pulseTask,setVisible:v=>{running=!!v;}};
 })();

@@ -233,7 +233,9 @@ def test_full_product_ui_contains_core_companions_automation_and_search():
     assert "uCorePulse" in renderer
     assert "uCoreRotation" in renderer
     assert "memory.pressure" in renderer
-    assert "Companion-only fallback" in renderer
+    # The fallback must draw a real 2D core (not pets only) and report itself.
+    assert "fallback2D" in renderer and "orb-2d" in renderer
+    assert "pixelProbe" in renderer
     assert "model.reduceMotion||model.motionStyle==='minimal'" in renderer
 
 

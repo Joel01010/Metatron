@@ -1,7 +1,9 @@
 param(
     [int]$TimeoutSeconds=15,
     [string]$AppExe="",
-    [string]$ScreenshotPath=""
+    [string]$ScreenshotPath="",
+    [int]$CdpPort=9223,
+    [int]$MinLitPixels=200
 )
 $ErrorActionPreference='Stop'
 $Root=Split-Path -Parent $PSScriptRoot
@@ -27,6 +29,10 @@ if(-not $AppExe){
 }
 if(-not $AppExe){throw 'Built Metatron executable not found'}
 
+# Enable CDP so the gate can ask the renderer what it painted. Visibility and
+# bounds alone passed while the core drew nothing at all.
+$oldBrowserArgs=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$CdpPort"
 $p=Start-Process -FilePath $AppExe -PassThru
 try {
     $deadline=(Get-Date).AddSeconds($TimeoutSeconds)
@@ -91,8 +97,22 @@ try {
         } catch { $screenshotError=$_.Exception.Message }
     }
 
+    # Read pixels from inside the page: a screen capture of a transparent
+    # window is always opaque and proves nothing about the core.
+    $corePixels=$null; $coreError=''
+    $node=(Get-Command node -ErrorAction SilentlyContinue)
+    if($node){
+        try{
+            Start-Sleep -Milliseconds 1200   # let the first frames land
+            $raw=& $node.Source (Join-Path $PSScriptRoot 'Probe-OrbPixels.js') ([string]$CdpPort) 2>$null
+            if($raw){$corePixels=([string]($raw | Select-Object -Last 1) | ConvertFrom-Json)}
+        }catch{$coreError=$_.Exception.Message}
+    }else{$coreError='node not available for the painted-pixel probe'}
+    $coreLit=if($corePixels){[int]$corePixels.lit}else{0}
+    $coreDrawn=($coreLit -ge $MinLitPixels)
+
     $out=[pscustomobject]@{
-        schema=3
+        schema=4
         version='1.4.0'
         app_exe=$AppExe
         pid=$p.Id
@@ -107,12 +127,18 @@ try {
         screenshot_error=$(if($screenshotError){$screenshotError}else{$null})
         primary_work_area=@{left=$primary.Left;top=$primary.Top;right=$primary.Right;bottom=$primary.Bottom}
         bounds=@{left=$r.Left;top=$r.Top;right=$r.Right;bottom=$r.Bottom}
-        status=if($visible-and$onScreen-and$anchored){'PASS'}else{'FAIL'}
+        core_render_mode=$(if($corePixels){$corePixels.mode}else{'unknown'})
+        core_lit_pixels=$coreLit
+        core_min_lit_pixels=$MinLitPixels
+        core_drawn=$coreDrawn
+        core_probe_error=$(if($coreError){$coreError}else{$null})
+        status=if($visible-and$onScreen-and$anchored-and$coreDrawn){'PASS'}else{'FAIL'}
     }
     $out | ConvertTo-Json -Depth 4
     if($out.status -ne 'PASS'){exit 2}
 }
 finally {
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=$oldBrowserArgs
     if($p -and -not $p.HasExited){
         try {$p.CloseMainWindow() | Out-Null; Start-Sleep -Milliseconds 500} catch {}
         if(-not $p.HasExited){Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue}
