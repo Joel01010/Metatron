@@ -1,6 +1,23 @@
 from __future__ import annotations
 
+import pytest
+
 from metatron.hardware import Accelerator, HardwareManager
+
+
+@pytest.fixture(autouse=True)
+def _no_real_winml_worker(monkeypatch):
+    """Keep live hardware out of fixed-inventory fixtures.
+
+    Setup-WindowsML.ps1 persists METATRON_WINML_PYTHON for the user, so without
+    this the unit tests spawn the real worker and merge live NPU/GPU devices
+    into inventories that assume only the stubbed sources. Tests that exercise
+    the WinML path re-patch _winml_worker themselves.
+    """
+    monkeypatch.setattr(
+        HardwareManager, "_winml_worker",
+        lambda self, command, names=None, timeout=180.0: {"configured": False},
+    )
 
 
 class DummyDB:
