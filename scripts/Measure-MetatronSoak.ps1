@@ -34,6 +34,14 @@ if($IntervalSeconds -lt 1){throw 'IntervalSeconds must be at least 1'}
 $oldDataDir=$env:METATRON_DATA_DIR
 $env:METATRON_DATA_DIR=(Join-Path $OutDir 'soak-profile')
 New-Item -ItemType Directory -Force $env:METATRON_DATA_DIR | Out-Null
+# tauri-plugin-single-instance makes a second launch hand off to the running
+# window and exit 0, so the soak would measure a PID that is already gone.
+# An earlier gate (Test-OrbWindow) can leave its instance up; close it first.
+foreach($q in @(Get-Process metatron -ErrorAction SilentlyContinue)){
+    try{$q.CloseMainWindow() | Out-Null; Start-Sleep -Milliseconds 500} catch {}
+    if(-not $q.HasExited){Stop-Process -Id $q.Id -Force -ErrorAction SilentlyContinue}
+}
+Start-Sleep 2
 $p=Start-Process $AppExe -PassThru
 try {
     Start-Sleep $WarmupSeconds
