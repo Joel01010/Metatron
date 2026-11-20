@@ -64,7 +64,7 @@ class Dispatcher:
         if cmd == "speech.status":
             return self.app.speech.status()
         if cmd == "speech.start":
-            return self.app.speech.start()
+            return self.app.speech.start(origin='ui')
         if cmd == "speech.stop":
             return self.app.speech.stop()
         if cmd == "speech.events":
@@ -124,7 +124,7 @@ class Dispatcher:
                 if was_running:
                     self.app.speech.stop()
                     if self.app.speech.settings.enabled:
-                        self.app.speech.start()
+                        self.app.speech.start(origin='settings')
             elif section == "dictation":
                 self.app.speech.settings.privacy_pause_enabled=bool(result.get("privacy_pause_enabled",True))
                 self.app.speech.settings.context_awareness=bool(result.get("context_awareness",True))

@@ -99,7 +99,7 @@ class SpeechRuntime:
             return 'orukeet-int8'
         return 'parakeet-unified-en-0.6b'
 
-    def start(self) -> dict[str, Any]:
+    def start(self, *, origin: str = 'unspecified') -> dict[str, Any]:
         if not self.settings.enabled:
             raise RuntimeError('speech input is disabled')
         if not self.configured:
@@ -143,7 +143,8 @@ class SpeechRuntime:
             # is dead or unusable.
             self.stop()
             raise
-        self.bus.emit('speech.runtime.started', 'speech', {'pid': self.pid, 'device': self._actual_device})
+        self.bus.emit('speech.runtime.started', 'speech',
+                      {'pid': self.pid, 'device': self._actual_device, 'origin': origin})
         return self.status()
 
     def _configure_best_device(self) -> None:

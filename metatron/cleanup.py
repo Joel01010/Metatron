@@ -26,6 +26,10 @@ class RuleCleaner:
 
     fillers: tuple[str, ...] = ("um", "uh", "erm", "hmm")
 
+    # Words that are only ever hesitation when doubled. "had"/"that"/"is" are
+    # deliberately absent: doubling them is valid English.
+    _hesitations: tuple[str, ...] = ("um", "uh", "erm", "hmm", "the", "a", "i")
+
     _semantic_markers = (
         " actually ", " i mean ", " no make that ", " rather ",
         " correction ", " scratch that ", " instead ",
@@ -55,8 +59,13 @@ class RuleCleaner:
         filler_re = r"(?<!\w)(?:" + "|".join(re.escape(x) for x in self.fillers) + r")(?!\w)[, ]*"
         s = re.sub(filler_re, "", s, flags=re.IGNORECASE)
 
-        # Collapse exact adjacent repeated words while preserving line breaks.
-        s = re.sub(r"\b([A-Za-z][A-Za-z'-]*)\s+\1\b", r"\1", s, flags=re.IGNORECASE)
+        # Collapse only hesitation repeats. A blanket repeat rule also destroyed
+        # real English ("had had", "that that", "what it is is fine"), and the
+        # transcript is the product's output, so silence beats corruption.
+        s = re.sub(
+            r"\b(" + "|".join(self._hesitations) + r")\s+\1\b",
+            r"\1", s, flags=re.IGNORECASE,
+        )
         # Normalize spaces around punctuation without destroying newlines.
         s = re.sub(r"[ \t]+([,.;:?!])", r"\1", s)
         s = re.sub(r"([,.;:?!])(?=[A-Za-z])", r"\1 ", s)

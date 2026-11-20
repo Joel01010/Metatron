@@ -216,7 +216,7 @@ class Metatron:
 
     def _start_speech_safely(self) -> None:
         try:
-            self.speech.start()
+            self.speech.start(origin='auto-start')
         except Exception as exc:
             self.bus.emit("speech.runtime.error", "speech", {"error": str(exc)})
 

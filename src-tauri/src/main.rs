@@ -325,7 +325,10 @@ fn orb_allowed(cmd: &str) -> bool {
     )
 }
 
-#[tauri::command]
+// Blocking IPC must not run on the main thread: recv_timeout waits up to
+// 30s for speech.start while the NPU cold-compiles, and a sync command
+// on the UI thread makes Windows report "Not Responding".
+#[tauri::command(async)]
 fn backend_command(
     window: WebviewWindow,
     state: State<'_, BackendState>,

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import re
 import time, uuid
 from dataclasses import dataclass
 from typing import Any
@@ -76,7 +77,8 @@ class VocabularyStore:
         cur=self.db.execute("DELETE FROM vocabulary WHERE id=?",(str(item_id),)); return bool(cur.rowcount and cur.rowcount>0)
     def enabled_terms(self,limit:int=1000): return [dict(r) for r in self.db.query("SELECT term,replacement FROM vocabulary WHERE enabled=1 ORDER BY usage_count DESC,term LIMIT ?",(min(max(1,int(limit)),5000),))]
     def observe_text(self,text:str)->int:
-        h=str(text or '').casefold(); rows=self.db.query("SELECT id,term FROM vocabulary WHERE enabled=1") if h else []; matched=[str(r['id']) for r in rows if str(r['term']).casefold() in h]
+        h=str(text or '').casefold(); rows=self.db.query("SELECT id,term FROM vocabulary WHERE enabled=1") if h else []; matched=[str(r['id']) for r in rows
+                 if re.search(r'(?<!\w)'+re.escape(str(r['term']).casefold())+r'(?!\w)', h)]
         if matched:
             now=time.time(); self.db.executemany("UPDATE vocabulary SET usage_count=usage_count+1,updated_at=? WHERE id=?",((now,i) for i in matched))
         return len(matched)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import threading
 from copy import deepcopy
 from typing import Any
@@ -208,12 +209,10 @@ COLOR_KEYS = {
 
 
 def _validate_hex_color(value: str, label: str) -> str:
-    if len(value) != 7 or not value.startswith("#"):
+    # int(x, 16) also accepts "#-12345", "#+12345", "# 12345" and "#1_234";
+    # those reach CSS variables and orb shader uniforms, so match the shape.
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         raise ValueError(f"{label} must be a #RRGGBB color")
-    try:
-        int(value[1:], 16)
-    except ValueError as exc:
-        raise ValueError(f"{label} must be a #RRGGBB color") from exc
     return value.lower()
 
 
