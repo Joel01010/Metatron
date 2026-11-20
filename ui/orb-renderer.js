@@ -250,7 +250,10 @@
     sparkle*=smoothstep(1.5,.45,d)*(1.0+.8*activity);
     col+=mix(uAccent,uGold,rnd)*sparkle*.75*uBloom; alpha=max(alpha,sparkle*.8+halo*.08);
     col=1.0-exp(-col*1.38); col=pow(col,vec3(.82));
-    fragColor=vec4(col,clamp(alpha,0.0,.96)*uOrbOpacity*uOrbVisible);
+    float a=clamp(alpha,0.0,.96)*uOrbOpacity*uOrbVisible;
+    // premultipliedAlpha:true -> colour must be scaled by alpha, or the
+    // compositor brightens every translucent pixel and the core washes out.
+    fragColor=vec4(col*a,a);
   }`;
 
   function compile(type, src){
@@ -297,7 +300,10 @@
 
   function resize(){
     const q=quality[model.quality]||quality.balanced,dpr=Math.min(devicePixelRatio||1,1.6),maxDim=model.quality==='spectacle'?1440:model.quality==='balanced'?1080:720;
-    let w=Math.max(1,Math.round(innerWidth*dpr*q.scale)),h=Math.max(1,Math.round(innerHeight*dpr*q.scale));
+    // A 360px Presence window is cheap: render 1:1 so it is not upscaled
+    // and blurred. Larger dashboard surfaces keep the quality scale.
+    const native=(innerWidth<=512&&innerHeight<=512)?1:q.scale;
+    let w=Math.max(1,Math.round(innerWidth*dpr*native)),h=Math.max(1,Math.round(innerHeight*dpr*native));
     const max=Math.max(w,h);if(max>maxDim){const k=maxDim/max;w=Math.round(w*k);h=Math.round(h*k);}
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
   }
