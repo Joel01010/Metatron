@@ -116,19 +116,21 @@ if(-not $vcPath -and -not $CheckOnly -and -not $SkipVisualStudioInstall){
 Add-Check 'MSVC C++ Build Tools' ([bool]$vcPath) $(if($vcPath){[string]$vcPath}else{'not found'})
 if(-not $vcPath -and -not $SkipVisualStudioInstall){throw 'Visual Studio C++ Build Tools are required for the Tauri Windows build.'}
 
-$webViewRoots=@(
+# @() around the pipeline: with one match Where-Object returns a scalar string,
+# and Set-StrictMode 2.0 rejects .Count on a scalar.
+$webViewRoots=@(@(
     (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\EdgeWebView\Application'),
     (Join-Path $env:ProgramFiles 'Microsoft\EdgeWebView\Application'),
     (Join-Path $env:LOCALAPPDATA 'Microsoft\EdgeWebView\Application')
-) | Where-Object {$_ -and (Test-Path $_)}
+) | Where-Object {$_ -and (Test-Path $_)})
 if($webViewRoots.Count -eq 0 -and -not $CheckOnly){
     Write-Host 'Installing Microsoft Edge WebView2 Runtime...' -ForegroundColor Yellow
     Install-WingetPackage 'Microsoft.EdgeWebView2Runtime'
-    $webViewRoots=@(
+    $webViewRoots=@(@(
         (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\EdgeWebView\Application'),
         (Join-Path $env:ProgramFiles 'Microsoft\EdgeWebView\Application'),
         (Join-Path $env:LOCALAPPDATA 'Microsoft\EdgeWebView\Application')
-    ) | Where-Object {$_ -and (Test-Path $_)}
+    ) | Where-Object {$_ -and (Test-Path $_)})
 }
 Add-Check 'WebView2 Runtime' ($webViewRoots.Count -gt 0) $(if($webViewRoots.Count){$webViewRoots -join '; '}else{'not found'})
 if($webViewRoots.Count -eq 0){throw 'WebView2 Runtime is required.'}
