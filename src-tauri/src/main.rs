@@ -7,8 +7,7 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
         atomic::{AtomicU64, Ordering},
-        mpsc,
-        Arc, Mutex,
+        mpsc, Arc, Mutex,
     },
     thread,
     time::Duration,
@@ -58,7 +57,9 @@ impl BackendJob {
                 CloseHandle(job);
                 return Err("AssignProcessToJobObject failed".into());
             }
-            Ok(Self { handle: job as usize })
+            Ok(Self {
+                handle: job as usize,
+            })
         }
     }
 }
@@ -100,9 +101,14 @@ impl BackendProcess {
 
         let req = json!({"id": id, "cmd": cmd, "params": params});
         let write_result = (|| {
-            let mut stdin = self.stdin.lock().map_err(|_| "backend stdin poisoned".to_string())?;
+            let mut stdin = self
+                .stdin
+                .lock()
+                .map_err(|_| "backend stdin poisoned".to_string())?;
             writeln!(stdin, "{}", req).map_err(|e| format!("backend write failed: {e}"))?;
-            stdin.flush().map_err(|e| format!("backend flush failed: {e}"))
+            stdin
+                .flush()
+                .map_err(|e| format!("backend flush failed: {e}"))
         })();
         if let Err(err) = write_result {
             let _ = self.pending.lock().map(|mut p| p.remove(&id));
@@ -165,8 +171,13 @@ fn spawn_backend(app: &tauri::AppHandle) -> Result<BackendProcess, String> {
         c.args(args);
         c
     } else if cfg!(debug_assertions) {
-        let python = env::var("METATRON_PYTHON")
-            .unwrap_or_else(|_| if cfg!(windows) { "python".into() } else { "python3".into() });
+        let python = env::var("METATRON_PYTHON").unwrap_or_else(|_| {
+            if cfg!(windows) {
+                "python".into()
+            } else {
+                "python3".into()
+            }
+        });
         let mut c = Command::new(python);
         c.args(["-X", "utf8", "-m", "metatron.main"]);
         c.current_dir(dev_root());
@@ -216,7 +227,9 @@ fn spawn_backend(app: &tauri::AppHandle) -> Result<BackendProcess, String> {
         let reader = BufReader::new(stdout);
         for line in reader.lines() {
             let Ok(line) = line else { break };
-            let Ok(value) = serde_json::from_str::<Value>(&line) else { continue };
+            let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
             if let Some(id) = value.get("id").and_then(Value::as_u64) {
                 let tx = reader_pending.lock().ok().and_then(|mut p| p.remove(&id));
                 if let Some(tx) = tx {
@@ -365,7 +378,9 @@ fn window_command(
     if window.label() == "orb" && action != "main.show" {
         return Err(format!("orb window is not authorized for action {action}"));
     }
-    let orb = app.get_webview_window("orb").ok_or("orb window not found")?;
+    let orb = app
+        .get_webview_window("orb")
+        .ok_or("orb window not found")?;
     match action.as_str() {
         "orb.show" => orb.show().map_err(|e| e.to_string())?,
         "orb.hide" => orb.hide().map_err(|e| e.to_string())?,
@@ -384,12 +399,16 @@ fn window_command(
             position_orb_on_primary(&orb)?;
         }
         "main.show" => {
-            let main = app.get_webview_window("main").ok_or("main window not found")?;
+            let main = app
+                .get_webview_window("main")
+                .ok_or("main window not found")?;
             main.show().map_err(|e| e.to_string())?;
             main.set_focus().map_err(|e| e.to_string())?;
         }
         "main.hide" => {
-            let main = app.get_webview_window("main").ok_or("main window not found")?;
+            let main = app
+                .get_webview_window("main")
+                .ok_or("main window not found")?;
             main.hide().map_err(|e| e.to_string())?;
         }
         _ => return Err(format!("unknown window action {action}")),
@@ -432,8 +451,15 @@ fn main() {
                 });
             }
 
-            let open_item = MenuItem::with_id(app, "open-dashboard", "Open Dashboard", true, None::<&str>)?;
-            let presence_item = MenuItem::with_id(app, "toggle-presence", "Show / Hide Presence", true, None::<&str>)?;
+            let open_item =
+                MenuItem::with_id(app, "open-dashboard", "Open Dashboard", true, None::<&str>)?;
+            let presence_item = MenuItem::with_id(
+                app,
+                "toggle-presence",
+                "Show / Hide Presence",
+                true,
+                None::<&str>,
+            )?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Metatron", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&open_item, &presence_item, &quit_item])?;
             let mut tray = TrayIconBuilder::new()
