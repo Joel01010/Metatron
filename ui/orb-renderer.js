@@ -286,6 +286,7 @@
     companions:{enabled:false,reaction_gain:1,pointer_interaction:true,performance_policy:'adaptive',pets:[]},pressureUntil:0,
   };
   let targetUser=0,targetAI=0,lastFrame=0,lastSignalAt=0,lastTaskAt=0,running=true;
+  let paintProbe=null;
   const petNodes=new Map();
 
   const clamp01=x=>Math.max(0,Math.min(1,Number(x)||0));
@@ -385,7 +386,20 @@
     resize();const motionScale=model.reduceMotion?.12:(model.motionStyle==='minimal'?.62:model.motionStyle==='expressive'?1.16:1),orbVisible=surfaceAllowsOrb()?1:0;
     gl.uniform2f(U.uResolution,canvas.width,canvas.height);gl.uniform1f(U.uTime,now*.001*motionScale);gl.uniform1f(U.uUser,model.user);gl.uniform1f(U.uAI,model.ai);gl.uniform1f(U.uState,states[model.state]??1);gl.uniform1f(U.uSignal,model.signal);gl.uniform1f(U.uQuality,q.id);gl.uniform2f(U.uPointer,model.pointer[0],model.pointer[1]);gl.uniform3f(U.uAccent,...model.accent);gl.uniform3f(U.uGold,...model.gold);
     gl.uniform1f(U.uOrbScale,model.orbScale);gl.uniform1f(U.uBloom,model.bloom);gl.uniform1f(U.uPlasma,model.plasma);gl.uniform1f(U.uParticles,model.particles);gl.uniform1f(U.uInteractionGain,model.interactionGain);gl.uniform1f(U.uOrbOpacity,model.orbOpacity);gl.uniform1f(U.uCoreStyle,coreStyles[model.coreStyle]??0);gl.uniform1f(U.uCorePulse,model.corePulse);gl.uniform1f(U.uCoreRotation,model.coreRotation);gl.uniform1f(U.uCoreComplexity,model.coreComplexity);gl.uniform1f(U.uCoreShell,model.coreShell);gl.uniform1f(U.uTrailStrength,model.trailStrength);gl.uniform1f(U.uParallaxStrength,model.parallaxStrength);gl.uniform1f(U.uOrbVisible,orbVisible);
-    gl.drawArrays(gl.TRIANGLES,0,3);updateCompanions(now);requestAnimationFrame(frame);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    // Sample only when asked, and only here: preserveDrawingBuffer is false, so
+    // an outside readPixels sees an empty buffer, and a per-frame readback would
+    // stall the GPU on an always-on presence.
+    if(paintProbe){
+      const res=paintProbe;paintProbe=null;
+      try{
+        const px=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,px);
+        let lit=0;for(let i=0;i<px.length;i+=4){if(px[i+3]>8&&(px[i]+px[i+1]+px[i+2])>24)lit++;}
+        res({mode:'3d',lit,total:canvas.width*canvas.height});
+      }catch(e){res({mode:'3d',lit:0,total:0,error:String(e&&e.message||e)});}
+    }
+    updateCompanions(now);requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
@@ -396,5 +410,5 @@
   function pulseTask(){ingest({topic:'task.created',payload:{}});}
   canvas.addEventListener('click',e=>{if(e.altKey)pulseTask();else e.shiftKey?pulseAI():pulseUser();});
   syncCompanions();
-  window.metatronOrb={pixelProbe:()=>{try{const px=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,px);let lit=0;for(let i=0;i<px.length;i+=4){if(px[i+3]>8&&(px[i]+px[i+1]+px[i+2])>24)lit++;}return{mode:'3d',lit,total:canvas.width*canvas.height};}catch(e){return{mode:'3d',lit:0,error:String(e&&e.message||e)};}},ingest,setQuality,applyCustomization,snapshot:()=>JSON.parse(JSON.stringify(model)),simulateUser:pulseUser,simulateAI:pulseAI,simulateTask:pulseTask,setVisible:v=>{running=!!v;}};
+  window.metatronOrb={pixelProbe:()=>new Promise(res=>{paintProbe=res;setTimeout(()=>{if(paintProbe===res){paintProbe=null;res({mode:'3d',lit:0,total:0,error:'no frame drawn'});}},2500);}),ingest,setQuality,applyCustomization,snapshot:()=>JSON.parse(JSON.stringify(model)),simulateUser:pulseUser,simulateAI:pulseAI,simulateTask:pulseTask,setVisible:v=>{running=!!v;}};
 })();
