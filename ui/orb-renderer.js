@@ -31,7 +31,7 @@
     const slots = [[.28,.30],[.72,.30],[.30,.70],[.70,.70]];
     const makeNode = pet => {
       const node=document.createElement('div'); node.className='companion'; node.dataset.petId=pet.id;
-      node.innerHTML='<div class="pet-shadow"></div><div class="pet-trail"></div><div class="pet-body"><span class="pet-core"></span><i class="pet-eye pet-eye-a"></i><i class="pet-eye pet-eye-b"></i><i class="pet-fin pet-fin-a"></i><i class="pet-fin pet-fin-b"></i></div><span class="pet-name"></span>';
+      node.innerHTML='<span class="pet-sprite"></span><div class="pet-shadow"></div><div class="pet-trail"></div><div class="pet-body"><span class="pet-core"></span><i class="pet-eye pet-eye-a"></i><i class="pet-eye pet-eye-b"></i><i class="pet-fin pet-fin-a"></i><i class="pet-fin pet-fin-b"></i></div><span class="pet-name"></span>';
       companionRoot.appendChild(node); nodes.set(pet.id,node); return node;
     };
     const allowsPets = () => fallback.presenceEnabled && fallback.companions.enabled && ['pet','both'].includes(fallback.presenceMode) && (floating?fallback.desktopPets:fallback.dashboardPets);
@@ -41,7 +41,7 @@
       for(const [id,node] of [...nodes]) if(!ids.has(id)){node.remove();nodes.delete(id);}
       pets.forEach((pet,index)=>{
         const id=String(pet.id||`pet-${index}`),node=nodes.get(id)||makeNode({...pet,id}),slot=slots[index%slots.length];
-        node.dataset.form=pet.form||'flin'; node.dataset.skin=pet.skin||'spectral'; node.dataset.behavior='perch'; node.dataset.anchor=pet.anchor||'free'; node.dataset.state=fallback.state;
+        node.dataset.form=pet.form||'flin'; node.dataset.skin=pet.skin||'spectral'; node.dataset.behavior='perch'; node.dataset.anchor=pet.anchor||'free'; node.dataset.state=fallback.state;node.toggleAttribute('data-frozen',!!fallback.reduceMotion);
         node.style.setProperty('--pet-primary',pet.primary||'#ff8f9c'); node.style.setProperty('--pet-secondary',pet.secondary||'#ffc65c'); node.style.setProperty('--pet-size',String(Math.max(.45,Math.min(1.6,Number(pet.size)||1))));
         node.querySelector('.pet-name').textContent=pet.name||id;
         node.style.transform=`translate(${(slot[0]*innerWidth).toFixed(1)}px,${(slot[1]*innerHeight).toFixed(1)}px) translate(-50%,-50%)`;
@@ -335,7 +335,7 @@
 
   function makePetNode(pet){
     const node=document.createElement('div');node.className='companion';node.dataset.petId=pet.id;
-    node.innerHTML='<div class="pet-shadow"></div><div class="pet-trail"></div><div class="pet-body"><span class="pet-core"></span><i class="pet-eye pet-eye-a"></i><i class="pet-eye pet-eye-b"></i><i class="pet-fin pet-fin-a"></i><i class="pet-fin pet-fin-b"></i></div><span class="pet-name"></span>';
+    node.innerHTML='<span class="pet-sprite"></span><div class="pet-shadow"></div><div class="pet-trail"></div><div class="pet-body"><span class="pet-core"></span><i class="pet-eye pet-eye-a"></i><i class="pet-eye pet-eye-b"></i><i class="pet-fin pet-fin-a"></i><i class="pet-fin pet-fin-b"></i></div><span class="pet-name"></span>';
     companionRoot.appendChild(node);petNodes.set(pet.id,node);return node;
   }
   function syncCompanions(){
@@ -379,7 +379,7 @@
       const bob=reduce?0:Math.sin(t*(1.8+energy)+index*2.2)*(.008+.014*energy),boost=1+react*(.025+.04*voice)+model.taskPulse*.05*task;
       x=clamp(x,.08,.92);y=clamp(y+bob,.08,.92);
       node.style.transform=`translate(${(x*innerWidth).toFixed(2)}px,${(y*innerHeight).toFixed(2)}px) translate(-50%,-50%) rotate(${angle.toFixed(3)}rad) scale(${boost.toFixed(3)})`;
-      node.style.setProperty('--pet-energy',String(energy));node.style.setProperty('--pet-react',String(clamp(react*voice,0,1.5)));node.style.setProperty('--pet-task',String(clamp(model.taskPulse*task,0,1.5)));node.dataset.state=model.state;
+      node.style.setProperty('--pet-energy',String(energy));node.style.setProperty('--pet-react',String(clamp(react*voice,0,1.5)));node.style.setProperty('--pet-task',String(clamp(model.taskPulse*task,0,1.5)));node.dataset.state=model.state;const policy=model.companions.performance_policy;node.toggleAttribute('data-frozen',reduce);node.toggleAttribute('data-slow',policy==='minimal'||(policy==='adaptive'&&(index>0||pressured)));
     });
   }
 

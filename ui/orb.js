@@ -1,4 +1,6 @@
 (async()=>{
+  // Sprite skin only when the local atlas decodes; otherwise the procedural blob stays.
+  const probe=new Image();probe.onload=()=>document.documentElement.classList.add('sprite-ok');probe.src='assets/nova-sprite.webp';
   const tauri=window.__TAURI__;
   const invoke=(cmd,params={})=>tauri?.core?.invoke('backend_command',{cmd,params});
   const syncCustomization=async()=>{

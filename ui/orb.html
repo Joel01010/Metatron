@@ -27,7 +27,15 @@
     .companion[data-skin="graphite"]{filter:drop-shadow(0 5px 10px #0009)}.companion[data-skin="frost"] .pet-body{filter:saturate(.55) brightness(1.15)}.companion[data-skin="ember"] .pet-body{filter:saturate(1.25)}.companion[data-skin="rose"] .pet-body{filter:hue-rotate(-12deg) saturate(1.1)}
     .companion[data-state="listening"] .pet-body{filter:brightness(1.14) saturate(1.15)}.companion[data-state="thinking"] .pet-core{animation:petPulse .75s ease-in-out infinite alternate}.companion[data-state="speaking"] .pet-body{animation:petSpeak .42s ease-in-out infinite alternate}
     @keyframes petPulse{to{transform:scale(1.55)}}@keyframes petSpeak{to{filter:brightness(1.25);transform:scale(calc(var(--pet-size)*1.05))}}
-    @media(prefers-reduced-motion:reduce){.companion .pet-body,.companion .pet-core{animation:none!important}}
+    @media(prefers-reduced-motion:reduce){.companion .pet-body,.companion .pet-core,.companion .pet-sprite{animation:none!important}.companion .pet-sprite{background-position:0 calc(var(--row)*-58px)}}
+    /* Nova sprite (petdex, assets/ATTRIBUTION.md): 8x9 atlas, 192x208 cells shown at 53.5x58, 6 frames steps(6) over 1100ms; --row picks the atlas row by state. Blob stays as fallback until the probe image loads. */
+    .companion{--row:0}.companion[data-state="listening"]{--row:6}.companion[data-state="transcribing"]{--row:7}.companion[data-state="thinking"],.companion[data-state="responding"]{--row:8}.companion[data-state="speaking"]{--row:3}.companion[data-state="error"]{--row:5}
+    .pet-sprite{display:none;position:absolute;left:50%;top:50%;width:53.5px;height:58px;transform:translate(-50%,-50%) scale(var(--pet-size));background:url(assets/nova-sprite.webp) 0 calc(var(--row)*-58px)/428.3px 522px no-repeat;animation:petFrames 1100ms steps(6) infinite}
+    .companion[data-slow] .pet-sprite{animation-duration:2200ms}
+    .companion[data-frozen] .pet-sprite{animation:none;background-position:0 calc(var(--row)*-58px)}
+    html.sprite-ok .pet-sprite{display:block}
+    html.sprite-ok .companion .pet-body,html.sprite-ok .companion .pet-shadow,html.sprite-ok .companion .pet-trail{display:none}
+    @keyframes petFrames{from{background-position:0 calc(var(--row)*-58px)}to{background-position:-321.2px calc(var(--row)*-58px)}}
   </style>
 </head>
 <body>
