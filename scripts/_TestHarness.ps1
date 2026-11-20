@@ -94,13 +94,17 @@ function Get-PythonExecutable {
             $old=$ErrorActionPreference
             try {
                 $ErrorActionPreference='Continue'
-                $info=& $candidate -c 'import json,sys; print(json.dumps({"exe":sys.executable,"major":sys.version_info.major,"minor":sys.version_info.minor}))' 2>$null
+                # No double quotes here: PowerShell 5.1 strips them when passing
+                # native arguments, so a JSON probe reaches Python as {exe:...}
+                # and every candidate fails with NameError.
+                $info=& $candidate -c 'import sys; print(sys.version_info[0], sys.version_info[1], sys.executable)' 2>$null
                 $code=$LASTEXITCODE
             } finally {$ErrorActionPreference=$old}
             if($code -ne 0 -or -not $info){continue}
-            $obj=([string]$info | Select-Object -Last 1 | ConvertFrom-Json)
-            if([int]$obj.major -eq 3 -and [int]$obj.minor -ge 11){
-                return [string]$obj.exe
+            $parts=([string]($info | Select-Object -Last 1)).Trim() -split '\s+',3
+            if($parts.Count -lt 3){continue}
+            if([int]$parts[0] -eq 3 -and [int]$parts[1] -ge 11){
+                return [string]$parts[2]
             }
         } catch {}
     }
