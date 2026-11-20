@@ -239,3 +239,37 @@ def test_ep_device_kind_reads_installed_ort_api():
     old = OldDevice('GPU', 'NPU-A')
     assert _ort_kind(getattr(_ep_hw(old), 'type', '')) == 'GPU'
     assert _ep_hw_name(_ep_hw(old)) == 'NPU-A'
+
+
+def test_speech_maintenance_feeds_measured_rss_to_governor(tmp_path, monkeypatch):
+    # The governor charged the speech reservation by estimate forever: nothing
+    # called set_measured_mib for it, unlike tts.maintenance. A 2068 MiB sidecar
+    # was accounted as ~1050, so STRICT admission was fiction.
+    import metatron.speech as sp
+    side = tmp_path / 'side.py'; side.write_text(SIDECAR)
+    hb = tmp_path / 'hb.txt'
+    runtime, broker = _speech(tmp_path, monkeypatch, [sys.executable, '-u', str(side), str(hb)])
+    runtime.start()
+    try:
+        deadline = time.time() + 5
+        while not hb.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        assert runtime.running
+        monkeypatch.setattr(sp, 'process_tree_charge_mib', lambda pid: (1234.0, 'private_commit'))
+        runtime._last_state = 'READY'
+        runtime.maintenance()
+        item = broker._items['parakeet-unified-en-0.6b']
+        assert item.measured_mib == 1234.0
+        assert item.charge_mib == int(1234.0 * 1.10)
+        assert item.metadata.get('measurement_kind') == 'private_commit'
+        # LOADING must be skipped: a one-off NPU cold-compile peak would
+        # otherwise evict the sidecar mid-load through the terminate hook.
+        runtime._last_state = 'LOADING'
+        monkeypatch.setattr(sp, 'process_tree_charge_mib', lambda pid: (2900.0, 'private_commit'))
+        runtime.maintenance()
+        assert broker._items['parakeet-unified-en-0.6b'].measured_mib == 1234.0
+        assert runtime.running
+    finally:
+        runtime.stop()
+    # Stopped runtime: maintenance is a no-op, not a crash.
+    runtime.maintenance()

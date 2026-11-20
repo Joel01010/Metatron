@@ -316,6 +316,7 @@ class Metatron:
                 for name in dict.fromkeys(evicted):
                     self.bus.emit("memory.eviction", "memory", {"resource": name, "reason": "maintenance"})
                 self.tts.maintenance()
+                self.speech.maintenance()
                 self.approvals.expire(now_wall)
                 self.runs.release_expired(now_wall)
                 self._materialize_due_schedules(now_wall)
@@ -700,6 +701,7 @@ class Metatron:
         for name in dict.fromkeys(evicted):
             self.bus.emit("memory.eviction", "memory", {"resource": name, "reason": "manual-tick"})
         self.tts.maintenance()
+        self.speech.maintenance()
         expired = self.approvals.expire(now_wall)
         leases = self.runs.release_expired(now_wall)
         tasks = self._materialize_due_schedules(now_wall)

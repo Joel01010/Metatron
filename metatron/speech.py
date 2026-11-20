@@ -15,6 +15,7 @@ from .hardware import HardwareManager
 from .env import child_environment
 from .job import owned_job
 from .memory import ModelBroker
+from .telemetry import process_tree_charge_mib
 
 
 def _split_command(raw: str) -> list[str]:
@@ -455,6 +456,32 @@ class SpeechRuntime:
             'default_context_profile': self.settings.default_context_profile,
             'job_peak_memory': peak,
         }
+
+    def maintenance(self) -> None:
+        # Learn real sidecar RSS so the governor replaces estimates (mirrors
+        # tts.maintenance). shortcut: skip LOADING so a one-off NPU cold-compile
+        # peak cannot evict mid-load; revisit when compile caching removes the spike.
+        # No speech lock here: start() holds it across broker.load().
+        pid = self.pid
+        if not pid or self._last_state in ('LOADING', 'OFFLINE'):
+            return
+        measured, kind = process_tree_charge_mib(int(pid))
+        if measured is None:
+            return
+        try:
+            self.broker.set_measured_mib(self._model_reservation, measured)
+            meta: dict[str, Any] = {'measurement_kind': kind}
+            if self._job is not None:
+                try:
+                    p = self._job.peak_memory()
+                    meta.update(peak_process_mib=float(p.peak_process_mib), peak_job_mib=float(p.peak_job_mib))
+                except Exception:
+                    pass
+            self.broker.set_metadata(self._model_reservation, **meta)
+        except KeyError:
+            return
+        for name in self.broker.reconcile():
+            self.bus.emit('memory.eviction', 'speech', {'resource': name, 'reason': 'speech-rss'})
 
     def events(self, clear: bool = False) -> list[dict[str, Any]]:
         out = list(self._events)
