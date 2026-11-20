@@ -303,7 +303,7 @@
   gl.bindVertexArray(gl.createVertexArray());
 
   const states={dormant:0,idle:1,listening:2,transcribing:3,thinking:4,responding:5,speaking:6};
-  const quality={eco:{id:0,scale:.52,idle:15,active:30},balanced:{id:1,scale:.72,idle:24,active:60},spectacle:{id:2,scale:1,idle:30,active:60}};
+  const quality={eco:{id:0,scale:.52,idle:12,active:30},balanced:{id:1,scale:.72,idle:15,active:60},spectacle:{id:2,scale:1,idle:24,active:60}};
   const coreStyles={solar:0,lattice:1,reactor:2};
   const model={
     state:'idle',quality:'balanced',user:0,ai:0,signal:0,taskPulse:0,pointer:[.5,.5],dashboardOpen:false,
@@ -324,10 +324,7 @@
 
   function resize(){
     const q=quality[model.quality]||quality.balanced,dpr=Math.min(devicePixelRatio||1,1.6),maxDim=model.quality==='spectacle'?1440:model.quality==='balanced'?1080:720;
-    // A 360px Presence window is cheap: render 1:1 so it is not upscaled
-    // and blurred. Larger dashboard surfaces keep the quality scale.
-    const native=(innerWidth<=512&&innerHeight<=512)?1:q.scale;
-    let w=Math.max(1,Math.round(innerWidth*dpr*native)),h=Math.max(1,Math.round(innerHeight*dpr*native));
+    let w=Math.max(1,Math.round(innerWidth*dpr*q.scale)),h=Math.max(1,Math.round(innerHeight*dpr*q.scale));
     const max=Math.max(w,h);if(max>maxDim){const k=maxDim/max;w=Math.round(w*k);h=Math.round(h*k);}
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
   }
