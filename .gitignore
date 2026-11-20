@@ -15,3 +15,5 @@ models/
 *.onnx
 *.bin
 *.gguf
+verify/pet/win-out/
+verify/pet/*.png
