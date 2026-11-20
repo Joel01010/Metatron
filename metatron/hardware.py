@@ -193,6 +193,21 @@ _EP_CLASS: dict[str, tuple[str, str]] = {
 }
 
 
+def _ep_hw(d: Any) -> Any:
+    """Hardware descriptor of an ORT EpDevice.
+
+    onnxruntime-windowsml 1.25.x exposes ``device``; older builds used
+    ``hardware_device``. Reading only the old name classified every device as
+    OTHER, so no NPU/GPU was ever routable.
+    """
+    return getattr(d, "device", None) or getattr(d, "hardware_device", None)
+
+
+def _ep_hw_name(hw: Any, fallback: Any = "") -> str:
+    # OrtHardwareDevice carries vendor/device_id rather than a display name.
+    return str(getattr(hw, "name", "") or getattr(hw, "vendor", "") or fallback)
+
+
 def _ort_kind(value: Any) -> str:
     raw = str(getattr(value, "name", value)).upper()
     if "NPU" in raw:
@@ -221,12 +236,12 @@ def _onnxruntime_providers() -> list[Accelerator]:
     if callable(get_devices):
         try:
             for idx, d in enumerate(get_devices()):
-                kind = _ort_kind(getattr(getattr(d, "hardware_device", None), "type", ""))
+                kind = _ort_kind(getattr(_ep_hw(d), "type", ""))
                 if kind not in {"NPU", "GPU", "CPU"}:
                     continue
                 ep = str(getattr(d, "ep_name", "") or "UnknownExecutionProvider")
-                hw = getattr(d, "hardware_device", None)
-                name = str(getattr(hw, "name", "") or getattr(hw, "vendor", "") or ep)
+                hw = _ep_hw(d)
+                name = _ep_hw_name(hw, ep)
                 vendor = _EP_CLASS.get(ep, (kind, _vendor(name)))[1]
                 details = {
                     "device_type": kind,
@@ -541,10 +556,10 @@ class WindowsMLSessionFactory:
             order = self.hardware.status()["policy"]["order"]
             for kind in order:
                 for d in devices:
-                    if _ort_kind(getattr(getattr(d, "hardware_device", None), "type", "")) != kind:
+                    if _ort_kind(getattr(_ep_hw(d), "type", "")) != kind:
                         continue
                     ep = str(getattr(d, "ep_name", "") or "")
-                    dev_meta = {"kind": kind, "provider": ep, "name": str(getattr(getattr(d, "hardware_device", None), "name", "") or d)}
+                    dev_meta = {"kind": kind, "provider": ep, "name": _ep_hw_name(_ep_hw(d), d)}
                     if self.hardware.should_fault(dev_meta, workload):
                         errors.append(f"{kind}/{ep}: test fault injected")
                         continue
@@ -560,7 +575,7 @@ class WindowsMLSessionFactory:
                         session = ort.InferenceSession(str(model_path), sess_options=opts)
                         actual = finish(
                             session, kind=kind, provider=ep,
-                            device=str(getattr(getattr(d, "hardware_device", None), "name", "") or d),
+                            device=_ep_hw_name(_ep_hw(d), d),
                         )
                         return session, actual
                     except Exception as exc:

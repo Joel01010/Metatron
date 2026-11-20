@@ -37,8 +37,20 @@ def _version(pkg):
         return None
 
 
+def _hw(d):
+    # onnxruntime-windowsml 1.25.x names this 'device'; older builds used
+    # 'hardware_device'. Reading only one name classified every EP device as ''
+    # and the probe loop matched nothing.
+    return getattr(d, 'device', None) or getattr(d, 'hardware_device', None)
+
+
+def _hw_name(hw, fallback=''):
+    # Real OrtHardwareDevice has vendor/device_id, not name.
+    return str(getattr(hw, 'name', '') or getattr(hw, 'vendor', '') or fallback)
+
+
 def _kind(d):
-    hw = getattr(d, 'hardware_device', None)
+    hw = _hw(d)
     return str(getattr(getattr(hw, 'type', None), 'name', getattr(hw, 'type', ''))).upper()
 
 
@@ -48,12 +60,12 @@ def _devices(ort):
     if not callable(fn):
         return out
     for i, d in enumerate(fn()):
-        hw = getattr(d, 'hardware_device', None)
+        hw = _hw(d)
         out.append({
             'index': i,
             'ep_name': str(getattr(d, 'ep_name', '')),
             'kind': _kind(d),
-            'name': str(getattr(hw, 'name', '') or ''),
+            'name': _hw_name(hw),
             'vendor': str(getattr(hw, 'vendor', '') or ''),
             'device_id': str(getattr(hw, 'device_id', '') or ''),
         })
@@ -161,8 +173,8 @@ def probe(winml, ort, model: str, kinds=None, names=None, cache_dir=''):
             if _kind(d) != kind:
                 continue
             ep = str(getattr(d, 'ep_name', '') or '')
-            hw = getattr(d, 'hardware_device', None)
-            name = str(getattr(hw, 'name', '') or d)
+            hw = _hw(d)
+            name = _hw_name(hw, str(d))
             try:
                 opts = ort.SessionOptions()
                 add_cfg = getattr(opts, 'add_session_config_entry', None)

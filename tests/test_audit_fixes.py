@@ -213,3 +213,29 @@ def test_pragmas_apply_on_reopen_and_fk_enforced(tmp_path):
             k.assign(t['id'], 'agent-that-does-not-exist')
     finally:
         db.close()
+
+
+def test_ep_device_kind_reads_installed_ort_api():
+    # Finding 18: onnxruntime-windowsml 1.25.x exposes EpDevice.device, not
+    # hardware_device. Reading only the old name classified every device as
+    # OTHER/'' so no NPU/GPU was routable and the probe matched nothing.
+    from metatron.hardware import _ep_hw, _ep_hw_name, _ort_kind
+
+    class Type:
+        def __init__(self, name): self.name = name
+
+    class HW:
+        def __init__(self, kind, vendor): self.type = Type(kind); self.vendor = vendor
+
+    class NewDevice:                      # installed API: .device, no .name
+        def __init__(self, kind, vendor): self.device = HW(kind, vendor); self.ep_name = 'OpenVINOExecutionProvider'
+
+    class OldDevice:                      # older API must keep working
+        def __init__(self, kind, name): self.hardware_device = HW(kind, name); self.ep_name = 'QNNExecutionProvider'
+
+    new = NewDevice('NPU', 'Intel Corporation')
+    assert _ort_kind(getattr(_ep_hw(new), 'type', '')) == 'NPU'
+    assert _ep_hw_name(_ep_hw(new)) == 'Intel Corporation'
+    old = OldDevice('GPU', 'NPU-A')
+    assert _ort_kind(getattr(_ep_hw(old), 'type', '')) == 'GPU'
+    assert _ep_hw_name(_ep_hw(old)) == 'NPU-A'
