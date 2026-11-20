@@ -79,12 +79,16 @@
       if(cx&&allowsOrb()){
         const live=['listening','speaking','thinking','transcribing'].includes(fallback.state);
         const amp=fallback.reduceMotion?0:(live?.055:.026);
-        const rad=Math.min(w,h)*.30*(1+amp*Math.sin(now*.0016));
-        const g=cx.createRadialGradient(w/2,h/2,rad*.12,w/2,h/2,rad*1.85);
-        g.addColorStop(0,flatCore); g.addColorStop(.38,flatAccent); g.addColorStop(1,'rgba(11,17,32,0)');
-        cx.globalAlpha=.92; cx.fillStyle=g;
-        cx.beginPath(); cx.arc(w/2,h/2,rad*1.85,0,Math.PI*2); cx.fill();
-        cx.globalAlpha=.55; cx.lineWidth=Math.max(1,rad*.022); cx.strokeStyle=flatCore;
+        const rad=Math.min(w,h)*.36*(1+amp*Math.sin(now*.0016));
+        // Same palette as the shader: tight indigo halo, defined cyan core, crisp indigo rim.
+        const hg=cx.createRadialGradient(w/2,h/2,rad*.96,w/2,h/2,rad*1.16);
+        hg.addColorStop(0,'rgba(99,102,241,.45)'); hg.addColorStop(1,'rgba(99,102,241,0)');
+        cx.fillStyle=hg; cx.beginPath(); cx.arc(w/2,h/2,rad*1.16,0,Math.PI*2); cx.fill();
+        const g=cx.createRadialGradient(w/2,h/2,0,w/2,h/2,rad);
+        g.addColorStop(0,'#e0fbff'); g.addColorStop(.3,flatCore); g.addColorStop(.84,flatAccent); g.addColorStop(1,'#4338ca');
+        cx.fillStyle=g; cx.beginPath(); cx.arc(w/2,h/2,rad,0,Math.PI*2); cx.fill();
+        cx.lineWidth=Math.max(1.5,rad*.03); cx.strokeStyle=flatAccent; cx.beginPath(); cx.arc(w/2,h/2,rad,0,Math.PI*2); cx.stroke();
+        cx.globalAlpha=.8; cx.lineWidth=Math.max(1,rad*.022); cx.strokeStyle=flatCore;
         for(let i=0;i<3;i++){
           const rr=rad*(1.06+i*.16), spin=fallback.reduceMotion?0:now*.00022*(i+1);
           cx.beginPath(); cx.ellipse(w/2,h/2,rr,rr*(.30+i*.12),spin,0,Math.PI*2); cx.stroke();
@@ -185,27 +189,32 @@
     float petals=pow(.5+.5*cos(atan(p.z,p.x)*6.0+uTime*uCoreRotation*2.2),10.0)*exp(-10.0*abs(r-.38));
     return ring+spine*.8+petals*.5;
   }
+  // 1 when uState==k, else 0: each Presence state gets its own look, not just a rotation change.
+  float stateIs(float k){ return 1.0-smoothstep(0.0,.5,abs(uState-k)); }
   vec3 spectral(vec3 p, float radial){
     float speak=max(uUser,uAI)*uInteractionGain;
+    // Idle floor: structure stays visible at rest; speech only boosts it. Radius breathing stays activity-driven.
+    float detail=.9+.6*max(max(uUser,uAI),.22)*uInteractionGain;
     float pulse=1.0+.16*uCorePulse*sin(uTime*(1.4+.8*uCorePulse)+radial*6.0);
     float turbulence=fbm(rotY(p*(3.1+uCoreComplexity*.7),uTime*.12*uCoreRotation)+vec3(0,uTime*.16,0));
     turbulence=mix(.5,turbulence,clamp(uPlasma,0.0,1.5));
     float shellNoise=(turbulence-.5)*(.11+.11*speak);
     float shell=exp(-42.0*abs(radial-(.74+shellNoise)))*uCoreShell;
-    float inner=exp(-7.5*radial*radial);
-    float solar=exp(-18.0*radial*radial)*pulse;
+    // Defined core: flat plateau with a steep edge. The old gaussian blob read as milky haze.
+    float solar=exp(-22.0*pow(radial,4.0))*pulse;
     float geom=solar;
     if(uCoreStyle>.5 && uCoreStyle<1.5) geom=mix(solar,lattice(p),.88);
     if(uCoreStyle>=1.5) geom=mix(solar,reactor(p),.90);
     float veins=pow(max(0.0,fbm(p*(6.2+uCoreComplexity*2.4)+uTime*.09)-.57),2.0)*4.5*exp(-2.0*radial);
     float rings=(filament(rotX(p,uTime*.09*uCoreRotation),0.0)+filament(rotY(p,-uTime*.11*uCoreRotation),2.2))*uTrailStrength;
-    vec3 rose=mix(uAccent,vec3(1.0),.28);
-    vec3 whiteGold=mix(uGold,vec3(1.0),.55);
-    vec3 col=uAccent*shell*(.75+.85*turbulence);
-    col+=rose*inner*.18;
-    col+=uGold*veins*(.25+.42*uCoreComplexity);
-    col+=uGold*rings*(.40+.7*uAI+.25*uSignal);
-    col+=mix(uGold,whiteGold,.42)*geom*(1.18+1.5*uAI+.35*uSignal);
+    vec3 cyan=mix(uGold,uAccent,.5*stateIs(4.0)); // thinking shifts the core toward indigo
+    vec3 hot=mix(cyan,vec3(1.0),.25*exp(-40.0*radial*radial)); // whitens only at the very centre
+    vec3 col=uAccent*shell*(.75+.85*turbulence)*(.8+.5*stateIs(5.0)+.5*stateIs(6.0));
+    col+=uAccent*.35*exp(-3.0*radial*radial); // body fill: no hollow dark band between core and rim
+    col+=cyan*solar*.6*detail;
+    col+=hot*geom*(.7+1.1*uAI+.35*uSignal)*detail;
+    col+=cyan*veins*(.25+.42*uCoreComplexity)*detail*(1.0+1.8*stateIs(4.0));
+    col+=cyan*rings*(.40+.7*uAI+.25*uSignal)*detail*(1.0+.9*stateIs(2.0)+.6*stateIs(3.0));
     return col;
   }
 
@@ -216,8 +225,11 @@
     vec3 ro=vec3(parallax.x,parallax.y,2.75);
     vec3 rd=normalize(vec3(uv,-1.75));
     float activity=max(uUser,uAI);
+    float detail=.9+.6*max(activity,.22)*uInteractionGain;
     float breathe=.025*sin(uTime*1.35*uCorePulse)+.018*sin(uTime*.47+1.2);
     float radius=(.78+breathe+.035*activity*uInteractionGain)*uOrbScale;
+    // Silhouette radius in screen uv (perspective): halo and ring must use this, not the 3D radius.
+    float rho=1.75*radius/sqrt(7.5625-radius*radius);
     float t0,t1; float hit=sphereHit(ro,rd,radius,t0,t1);
     vec3 col=vec3(0.0); float alpha=0.0;
     if(hit>0.5 && uOrbVisible>.01){
@@ -230,27 +242,39 @@
         p=rotY(p,uTime*.045*uCoreRotation+uState*.04);
         float r=length(p); vec3 e=spectral(p,r);
         float dens=clamp(length(e)*.12,0.0,.24);
-        col+=e*dens*trans*dt*2.0; trans*=1.0-dens*.47;
+        col+=e*dens*trans*dt*8.0; trans*=1.0-dens*.47;
       }
       vec3 ph=ro+rd*t0; vec3 n=normalize(ph);
-      float fres=pow(1.0-max(0.0,dot(n,-rd)),2.5);
+      float fres=pow(1.0-max(0.0,dot(n,-rd)),3.0); // crisp Fresnel rim
       vec3 rim=mix(uAccent,uGold,uAI*.7+uSignal*.3);
-      col+=rim*fres*(.42+.9*activity*uInteractionGain+.55*uSignal)*uBloom;
-      alpha=clamp(1.0-trans+fres*.34,.0,.94);
+      col+=rim*fres*(.9+.6*activity*uInteractionGain+.4*uSignal)*uBloom;
+      vec3 L=normalize(vec3(-.5,.7,.6));           // tight specular glint
+      col+=vec3(1.0)*pow(max(0.0,dot(reflect(-L,n),-rd)),48.0)*.6;
+      alpha=clamp(.84+.12*fres+.10*(1.0-trans),0.0,.96);
     }
     float d=length(uv);
-    float halo=exp(-8.0*max(0.0,d-radius*.82))*smoothstep(1.25,.28,d)*uOrbVisible;
-    col+=uAccent*halo*.075*uBloom; col+=uGold*halo*(.08+.18*uAI+.10*uSignal)*uBloom;
+    // Tight halo hugging the rim: a thin glow, not fog over a light backdrop.
+    float halo=exp(-16.0*max(0.0,d-rho))*step(rho,d)*uOrbVisible; // outside the disc only
+    // Bright colour at low alpha: a dim colour at high alpha darkens a light backdrop (grey smudge).
+    col+=uAccent*halo*.9*uBloom; col+=uGold*halo*(.05+.12*uAI+.06*uSignal)*uBloom;
+    alpha=max(alpha,halo*.10);
+    // Orbital ring: tilted ellipse, visible at idle.
+    float ang=.34+uTime*(.06+.12*stateIs(3.0))*uCoreRotation, ca=cos(ang), sa=sin(ang);
+    vec2 q=vec2(ca*uv.x+sa*uv.y,-sa*uv.x+ca*uv.y);
+    float er=length(vec2(q.x,q.y*2.6))-rho*1.3;
+    float orbit=exp(-2200.0*er*er)*uOrbVisible*(.5+uTrailStrength);
+    float ringGain=1.0+1.0*stateIs(2.0)+.6*stateIs(4.0)+.5*(stateIs(5.0)+stateIs(6.0));
+    col+=mix(uGold,vec3(1.0),.3)*orbit*.6*detail*ringGain*uBloom; alpha=max(alpha,orbit*.7);
     float wavePhase=uAI>uUser?d*22.0-uTime*6.5:d*22.0+uTime*5.0;
     float wave=pow(max(0.0,.5+.5*cos(wavePhase)),14.0)*exp(-3.5*abs(d-.88))*uTrailStrength*uOrbVisible;
     col+=mix(uAccent,uGold,step(uUser,uAI))*wave*activity*uInteractionGain*.35*uBloom;
     vec2 cell=floor((uv+vec2(uTime*.004,-uTime*.006))*55.0);
     float rnd=hash21(cell); vec2 local=fract((uv+vec2(uTime*.004,-uTime*.006))*55.0)-.5;
     float sparkle=smoothstep(.055,0.0,length(local))*step(.995-(.013+.004*uQuality)*clamp(uParticles,0.0,1.5),rnd)*uOrbVisible;
-    sparkle*=smoothstep(1.5,.45,d)*(1.0+.8*activity);
-    col+=mix(uAccent,uGold,rnd)*sparkle*.75*uBloom; alpha=max(alpha,sparkle*.8+halo*.08);
-    col=1.0-exp(-col*1.38); col=pow(col,vec3(.82));
-    float a=clamp(alpha,0.0,.96)*uOrbOpacity*uOrbVisible;
+    sparkle*=smoothstep(1.5,.45,d)*detail*(1.0+2.2*stateIs(3.0)+.6*stateIs(2.0));
+    col+=mix(uAccent,uGold,rnd)*sparkle*.75*uBloom; alpha=max(alpha,sparkle*.8);
+    col=1.0-exp(-col*2.8); col=pow(col,vec3(.82));
+    float a=clamp(alpha,0.0,.96)*uOrbOpacity*uOrbVisible*(1.0-.5*stateIs(0.0)); // dormant: dimmed
     // premultipliedAlpha:true -> colour must be scaled by alpha, or the
     // compositor brightens every translucent pixel and the core washes out.
     fragColor=vec4(col*a,a);
