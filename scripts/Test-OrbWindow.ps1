@@ -3,7 +3,8 @@ param(
     [string]$AppExe="",
     [string]$ScreenshotPath="",
     [int]$CdpPort=9223,
-    [int]$MinLitPixels=200
+    [int]$MinLitPixels=200,
+    [string]$Python=""
 )
 $ErrorActionPreference='Stop'
 $Root=Split-Path -Parent $PSScriptRoot
@@ -33,6 +34,31 @@ if(-not $AppExe){throw 'Built Metatron executable not found'}
 # bounds alone passed while the core drew nothing at all.
 $oldBrowserArgs=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$CdpPort"
+# Presence ships hidden by default, so this gate must opt in explicitly: it is a
+# renderer/position probe, not a test of the user's default visibility choice.
+# Settings come from DEFAULT_SETTINGS + the profile DB (METATRON_PRESENCE_ENABLED
+# is not read by SettingsStore), so seed an isolated profile with presence on.
+$oldDataDir=$env:METATRON_DATA_DIR
+$probeProfile=Join-Path ([IO.Path]::GetTempPath()) ("metatron-orb-probe-"+[Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $probeProfile | Out-Null
+$env:METATRON_DATA_DIR=$probeProfile
+# Seed presence.enabled=true in the probe profile (settings table: key/value_json).
+$seed=@'
+import json,os,sqlite3,time
+p=os.path.join(os.environ["METATRON_DATA_DIR"],"metatron.sqlite3")
+c=sqlite3.connect(p)
+c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at REAL NOT NULL)")
+c.execute("INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+          ("app.settings",json.dumps({"presence":{"enabled":True}}),time.time()))
+c.commit();c.close()
+'@
+$seedFile=Join-Path $probeProfile 'seed.py'
+Set-Content -Path $seedFile -Value $seed -Encoding UTF8
+$seedPy=$Python
+if(-not $seedPy){$seedPy=(Get-Command python -ErrorAction SilentlyContinue).Source}
+if(-not $seedPy){throw 'Python is required to seed the Presence probe profile'}
+& $seedPy $seedFile
+if($LASTEXITCODE -ne 0){throw 'Failed to seed Presence settings for the probe profile'}
 $p=Start-Process -FilePath $AppExe -PassThru
 try {
     $deadline=(Get-Date).AddSeconds($TimeoutSeconds)
@@ -139,8 +165,10 @@ try {
 }
 finally {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=$oldBrowserArgs
+    $env:METATRON_DATA_DIR=$oldDataDir
     if($p -and -not $p.HasExited){
         try {$p.CloseMainWindow() | Out-Null; Start-Sleep -Milliseconds 500} catch {}
         if(-not $p.HasExited){Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue}
     }
+    if($probeProfile){Remove-Item $probeProfile -Recurse -Force -ErrorAction SilentlyContinue}
 }

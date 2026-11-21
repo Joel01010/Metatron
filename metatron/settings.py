@@ -57,7 +57,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "reduce_motion": False,
     },
     "presence": {
-        "enabled": True,
+        # Hidden by default: an always-on animated WebGL surface costs compositor
+        # CPU/GPU even when the user never looks at it. Opt in from Settings or tray.
+        "enabled": False,
         "quality": "balanced",
         "desktop_orb": True,
         "dashboard_orb": True,

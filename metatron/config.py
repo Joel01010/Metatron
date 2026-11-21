@@ -108,7 +108,7 @@ class AppConfig:
 
     # Presence/orb backend state. Rendering is intentionally a separate Tauri
     # concern; the backend emits a stable high-frequency live event contract.
-    presence_enabled: bool = True
+    presence_enabled: bool = False
     presence_quality: str = "balanced"
 
     @property
@@ -166,6 +166,6 @@ class AppConfig:
             speech_mode=os.environ.get("METATRON_SPEECH_MODE", "hold"),
             speech_injection_method=os.environ.get("METATRON_SPEECH_INJECTION", "paste"),
             s1_command=os.environ.get("METATRON_S1_CMD", ""),
-            presence_enabled=os.environ.get("METATRON_PRESENCE_ENABLED", "1").strip().lower() not in {"0", "false", "off", "no"},
+            presence_enabled=os.environ.get("METATRON_PRESENCE_ENABLED", "0").strip().lower() not in {"0", "false", "off", "no"},
             presence_quality=(os.environ.get("METATRON_PRESENCE_QUALITY", "balanced").strip().lower() or "balanced"),
         )

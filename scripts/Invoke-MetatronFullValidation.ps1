@@ -171,7 +171,7 @@ if($DesktopBenchmark -or $All){
     }
 
     try {
-        & $PSScriptRoot\Test-OrbWindow.ps1 -ScreenshotPath (Join-Path $OutputDir 'presence-window.png')
+        & $PSScriptRoot\Test-OrbWindow.ps1 -ScreenshotPath (Join-Path $OutputDir 'presence-window.png') -Python $Python
         if($LASTEXITCODE -ne 0){throw 'Orb visibility/bounds failed'}
         Add 'Orb visibility and bounds' PASS 'visible, on-screen, and deterministically anchored to primary work area'
     } catch {
