@@ -406,6 +406,12 @@
 
   function frame(now){
     if(!running){requestAnimationFrame(frame);return;}
+    // Nothing called setVisible, so a hidden Presence still ran a full shader
+    // pass every frame: measured +39.6 and +17.9 MiB/h in two WebView2 processes
+    // and idle CPU 1.47% vs the 0.5% gate, with page JS 98% idle. Skip the GPU
+    // work when this surface shows no orb, but keep the loop alive so a probe
+    // or a settings change resumes instantly.
+    if(!surfaceAllowsOrb()&&!paintProbe){lastFrame=now;updateCompanions(now);requestAnimationFrame(frame);return;}
     const q=quality[model.quality]||quality.balanced,active=(model.state!=='idle'&&model.state!=='dormant')||targetUser>.01||targetAI>.01||model.signal>.02||model.taskPulse>.02;
     const motionFps=model.reduceMotion?{idle:8,active:24}:model.motionStyle==='minimal'?{idle:12,active:36}:{idle:q.idle,active:q.active};const fps=active?motionFps.active:motionFps.idle;
     if(now-lastFrame<1000/fps){requestAnimationFrame(frame);return;}lastFrame=now;
