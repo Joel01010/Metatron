@@ -334,6 +334,7 @@ kbd { border: 1px solid var(--border-neutral); border-bottom-color: var(--border
 .presence-stage::before { z-index: 0; background: radial-gradient(circle at 50% 43%, color-mix(in srgb, var(--accent-primary) 9%, transparent), transparent 42%), linear-gradient(180deg, color-mix(in srgb, var(--text-primary) 3%, transparent), transparent 24%); }
 .stage-grid { position: absolute; z-index: 0; inset: 0; opacity: .34; background-image: linear-gradient(color-mix(in srgb, var(--accent-primary) 4%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent-primary) 4%, transparent) 1px, transparent 1px); background-size: 42px 42px; mask-image: radial-gradient(circle at 50% 48%, #000 0 24%, transparent 72%); }
 .presence-stage iframe { position: absolute; z-index: 1; inset: 54px 0 70px; width: 100%; height: calc(100% - 124px); border: 0; background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--accent-primary) 8%, transparent), transparent 44%), transparent; color-scheme: dark; }
+.presence-stage iframe[hidden] { display: none; }
 :root[data-theme="porcelain"] .presence-stage iframe { color-scheme: light; }
 .floating-head { position: absolute; z-index: 4; left: 20px; right: 20px; top: 18px; display: flex; justify-content: space-between; align-items: flex-start; }
 .floating-head h2 { margin-top: 4px; font-size: 20px; letter-spacing: -.025em; }
