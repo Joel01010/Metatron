@@ -338,7 +338,10 @@
     companionRoot.appendChild(node);petNodes.set(pet.id,node);return node;
   }
   function syncCompanions(){
-    const pets=Array.isArray(model.companions.pets)?model.companions.pets.slice(0,4):[],ids=new Set(pets.map(p=>String(p.id||'')));
+    // Disabled pets still got nodes with will-change:transform, keeping four GPU
+    // layers alive on a hidden surface. Only build what is actually shown.
+    const showPets=surfaceAllowsPets();
+    const pets=showPets&&Array.isArray(model.companions.pets)?model.companions.pets.filter(p=>p&&p.enabled).slice(0,4):[],ids=new Set(pets.map(p=>String(p.id||'')));
     for(const [id,node] of [...petNodes])if(!ids.has(id)){node.remove();petNodes.delete(id);}
     pets.forEach((pet,index)=>{
       const id=String(pet.id||`pet-${index}`),node=petNodes.get(id)||makePetNode({...pet,id});
