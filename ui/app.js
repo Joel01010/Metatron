@@ -34,6 +34,8 @@ async function syncPresenceWindow(){
  const dashShow=!!p.enabled&&((!!p.dashboard_orb&&['orb','both'].includes(mode))||(!!p.dashboard_pets&&petActive&&['pet','both'].includes(mode)));
  const frame=document.getElementById('orbFrame');
  if(frame&&frame.hidden!==!dashShow)frame.hidden=!dashShow;
+ // Backdrop blur is only worth its GPU cost while something behind it moves.
+ document.documentElement.dataset.presenceLive=dashShow?'1':'0';
  const wantsOrb=!!p.desktop_orb&&['orb','both'].includes(mode),wantsPets=!!p.desktop_pets&&petActive&&['pet','both'].includes(mode),show=!!p.enabled&&(wantsOrb||wantsPets),sig=JSON.stringify([show,p.always_on_top!==false,!!p.click_through,Number(p.orb_scale||1),mode,!!p.desktop_orb,!!p.desktop_pets,petActive]);
  if(sig===state.presenceWindowSig)return;state.presenceWindowSig=sig;try{await windowAction(show?'orb.show':'orb.hide');if(show){await windowAction('orb.always_on_top',p.always_on_top!==false);await windowAction('orb.ignore_cursor',!!p.click_through);await windowAction('orb.scale',Number(p.orb_scale||1));await windowAction('orb.reposition',null)}}catch{}
 }
