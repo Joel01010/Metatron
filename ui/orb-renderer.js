@@ -312,7 +312,9 @@
     coreStyle:'solar',corePulse:.76,coreRotation:.55,coreComplexity:.82,coreShell:.72,trailStrength:.36,parallaxStrength:.68,
     companions:{enabled:false,reaction_gain:1,pointer_interaction:true,performance_policy:'adaptive',pets:[]},pressureUntil:0,
   };
-  let targetUser=0,targetAI=0,lastFrame=0,lastSignalAt=0,lastTaskAt=0,running=true;
+  let targetUser=0,targetAI=0,lastFrame=0,lastSignalAt=0,lastTaskAt=0,running=true,looping=true;
+  // Restart the render loop after it parked itself with nothing to draw.
+  function wake(){if(!looping){looping=true;lastFrame=0;requestAnimationFrame(frame);}}
   let paintProbe=null;
   const petNodes=new Map();
 
@@ -390,6 +392,7 @@
     if(p.reduce_motion!=null)model.reduceMotion=!!p.reduce_motion;if(['minimal','balanced','expressive'].includes(p.motion_style))model.motionStyle=p.motion_style;if(p.quality)setQuality(p.quality);
     if(p.companions&&typeof p.companions==='object')model.companions={...model.companions,...p.companions,pets:Array.isArray(p.companions.pets)?p.companions.pets:model.companions.pets};
     syncCompanions();
+    wake();
   }
   function ingest(ev){
     if(!ev||typeof ev!=='object')return;const topic=ev.topic||'',p=ev.payload||ev;
@@ -408,10 +411,10 @@
     if(!running){requestAnimationFrame(frame);return;}
     // Nothing called setVisible, so a hidden Presence still ran a full shader
     // pass every frame: measured +39.6 and +17.9 MiB/h in two WebView2 processes
-    // and idle CPU 1.47% vs the 0.5% gate, with page JS 98% idle. Skip the GPU
-    // work when this surface shows no orb, but keep the loop alive so a probe
-    // or a settings change resumes instantly.
-    if(!surfaceAllowsOrb()&&!paintProbe){lastFrame=now;updateCompanions(now);requestAnimationFrame(frame);return;}
+    // and idle CPU 1.47% vs the 0.5% gate, with page JS 98% idle. With no orb and
+    // no pets there is nothing to animate, so stop requesting frames entirely;
+    // ingest()/applyCustomization/pixelProbe restart the loop.
+    if(!surfaceAllowsOrb()&&!surfaceAllowsPets()&&!paintProbe){looping=false;lastFrame=0;return;}
     const q=quality[model.quality]||quality.balanced,active=(model.state!=='idle'&&model.state!=='dormant')||targetUser>.01||targetAI>.01||model.signal>.02||model.taskPulse>.02;
     const motionFps=model.reduceMotion?{idle:8,active:24}:model.motionStyle==='minimal'?{idle:12,active:36}:{idle:q.idle,active:q.active};const fps=active?motionFps.active:motionFps.idle;
     if(now-lastFrame<1000/fps){requestAnimationFrame(frame);return;}lastFrame=now;
@@ -437,11 +440,11 @@
   requestAnimationFrame(frame);
 
   addEventListener('pointermove',e=>{model.pointer=[e.clientX/Math.max(1,innerWidth),1-e.clientY/Math.max(1,innerHeight)];},{passive:true});
-  document.addEventListener('visibilitychange',()=>{running=!document.hidden;});
+  document.addEventListener('visibilitychange',()=>{running=!document.hidden;if(running)wake();});
   function pulseAI(){ingest({topic:'tts.started',payload:{}});let t=0;const id=setInterval(()=>{t+=.08;ingest({topic:'tts.level',payload:{level:.2+.7*Math.abs(Math.sin(t*5.1))*Math.abs(Math.sin(t*1.7))}});if(t>2.6){clearInterval(id);ingest({topic:'tts.finished',payload:{}});}},80);}
   function pulseUser(){ingest({topic:'speech.user.started',payload:{}});let t=0;const id=setInterval(()=>{t+=.08;ingest({topic:'speech.user.level',payload:{level:.12+.65*Math.abs(Math.sin(t*4.2))}});if(t>2.1){clearInterval(id);ingest({topic:'speech.user.ended',payload:{}});setTimeout(()=>ingest({topic:'presence.state',payload:{state:'idle'}}),650);}},80);}
   function pulseTask(){ingest({topic:'task.created',payload:{}});}
   canvas.addEventListener('click',e=>{if(e.altKey)pulseTask();else e.shiftKey?pulseAI():pulseUser();});
   syncCompanions();
-  window.metatronOrb={pixelProbe:()=>new Promise(res=>{paintProbe=res;setTimeout(()=>{if(paintProbe===res){paintProbe=null;res({mode:'3d',lit:0,total:0,error:'no frame drawn'});}},2500);}),ingest,setQuality,applyCustomization,snapshot:()=>JSON.parse(JSON.stringify(model)),simulateUser:pulseUser,simulateAI:pulseAI,simulateTask:pulseTask,setVisible:v=>{running=!!v;}};
+  window.metatronOrb={pixelProbe:()=>new Promise(res=>{paintProbe=res;wake();setTimeout(()=>{if(paintProbe===res){paintProbe=null;res({mode:'3d',lit:0,total:0,error:'no frame drawn'});}},2500);}),ingest,setQuality,applyCustomization,snapshot:()=>JSON.parse(JSON.stringify(model)),simulateUser:pulseUser,simulateAI:pulseAI,simulateTask:pulseTask,setVisible:v=>{running=!!v;if(running)wake();}};
 })();
