@@ -445,6 +445,10 @@ fn main() {
             // Closing the dashboard hides it instead of stranding a background
             // Presence process with no recovery surface. The tray owns recovery/quit.
             if let Some(main) = app.get_webview_window("main") {
+                // Login autostart passes --hidden so boot lands in the tray.
+                if env::args().any(|a| a == "--hidden") {
+                    main.hide()?;
+                }
                 let main_for_close = main.clone();
                 main.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
