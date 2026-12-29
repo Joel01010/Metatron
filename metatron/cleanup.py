@@ -5,6 +5,36 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+_SEND_RE = re.compile(r"(?:^\s*send(?:\s+it)?|(?<![\w'])(?:okay|ok),?\s+send(?:\s+it)?)[.!]?\s*$", re.IGNORECASE)
+_SPOKEN_MARKS = ((r"exclamation (?:mark|point)", "!"), (r"question mark", "?"), (r"full stop", "."),
+                 (r"comma", ","), (r"new paragraph", "\n\n"), (r"new line", "\n"))
+
+
+def format_dictation(text: str) -> tuple[str, bool]:
+    """Deterministic cleanup for live dictation: returns (text to type, press Enter).
+
+    Narrower than RuleCleaner on purpose: "period", "colon" and "next line" are
+    ordinary English and are left alone. Stdlib only, because the speech bridge
+    loads this file inside the engine's own venv.
+    """
+    s = text.strip()
+    send = bool(_SEND_RE.search(s))
+    s = _SEND_RE.sub("", s).strip(" ,")
+    starts_upper = s[:1].isupper()
+    s = re.sub(r"(?<![\w'-])(?:um+|uh+|erm|hmm+)(?![\w'-])[,.]?\s*", "", s, flags=re.IGNORECASE)
+    for words, mark in _SPOKEN_MARKS:
+        # The recogniser punctuates the pause around a spoken mark; absorb it.
+        if mark.startswith("\n"):
+            s = re.sub(rf"[ \t]*\b{words}\b[,.;:]?[ \t]*", lambda _: mark, s, flags=re.IGNORECASE)
+        else:
+            s = re.sub(rf"[ \t,.;:!?]*\b{words}\b[,.;:!?]*", lambda _: mark, s, flags=re.IGNORECASE)
+    s = re.sub(r"([.!?\n]\s*)([a-z])", lambda m: m[1] + m[2].upper(), s)
+    s = s.strip(" \t,")
+    if starts_upper:
+        s = s[:1].upper() + s[1:]
+    return s, send
+
+
 class CleanupProvider(Protocol):
     def cleanup(self, text: str, *, context: str = "") -> str: ...
 

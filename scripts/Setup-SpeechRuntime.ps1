@@ -75,6 +75,7 @@ try {
   if (-not (Test-Path $bridgeSource)) { throw "Metatron EZSTT adapter missing: $bridgeSource" }
   $bridge = Join-Path $EngineRoot 'metatron_sidecar.py'
   Copy-Item -LiteralPath $bridgeSource -Destination $bridge -Force
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\metatron\cleanup.py') -Destination (Join-Path $EngineRoot 'metatron_cleanup.py') -Force
   Invoke-NativeChecked -FilePath $py -ArgumentList @('-m','py_compile',$bridge) -Label 'Metatron EZSTT adapter syntax check'
 
   $command = @($py, $bridge, '--engine-root', $EngineRoot)

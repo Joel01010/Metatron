@@ -189,6 +189,7 @@ class SpeechRuntime:
                 'context_awareness': self.settings.context_awareness,
                 'dictionary_enabled': self.settings.dictionary_enabled,
                 'default_context_profile': self.settings.default_context_profile,
+                'cleanup_enabled': self.settings.cleanup_enabled,
             }
             try:
                 # A cold Parakeet/NPU compile can exceed a minute; the pinned EZSTT

@@ -32,6 +32,7 @@ METATRON_ONLY_CONFIG_KEYS = {
     "context_awareness",
     "dictionary_enabled",
     "default_context_profile",
+    "cleanup_enabled",
 }
 
 
@@ -118,6 +119,20 @@ def _compile_dictionary(entries: list[dict[str, Any]]) -> list[tuple[re.Pattern[
             escaped = rf"(?<!\w){escaped}(?!\w)"
         out.append((re.compile(escaped, re.IGNORECASE), replacement, term))
     return out
+
+
+def _load_formatter():
+    """Load Metatron's cleanup rules; the engine venv has no metatron package."""
+    import importlib.util
+    here = Path(__file__).resolve()
+    for path in (here.with_name("metatron_cleanup.py"), here.parents[1] / "metatron" / "cleanup.py"):
+        if path.is_file():
+            spec = importlib.util.spec_from_file_location("metatron_cleanup", path)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = module  # dataclasses need the module registered
+            spec.loader.exec_module(module)
+            return module.format_dictation
+    return lambda text: (text, False)
 
 
 def _apply_dictionary(text: str, compiled: list[tuple[re.Pattern[str], str, str]]) -> tuple[str, list[str]]:
@@ -210,6 +225,8 @@ def _build_server(engine_root: Path):
             super().__init__(*args, **kwargs)
             self._dictionary: list[tuple[re.Pattern[str], str, str]] = []
             self._context_awareness = True
+            self._cleanup_enabled = True
+            self._format_dictation = _load_formatter()
             self._default_context_profile = "general"
             self._policy = {
                 "app_id": "",
@@ -248,8 +265,11 @@ def _build_server(engine_root: Path):
                         "context_profile": (policy.get("context_profile") if policy_matches else self._default_context_profile) or self._default_context_profile,
                     })
                     return None
-                final_text, matched = _apply_dictionary(raw_text, self._dictionary)
+                cleaned, send = self._format_dictation(raw_text) if self._cleanup_enabled else (raw_text, False)
+                final_text, matched = _apply_dictionary(cleaned, self._dictionary)
                 result = self._native_inject_text(final_text, *iargs, **ikwargs)
+                if send:
+                    self._press_enter()
                 self._send({
                     "event": "transcript",
                     "text": final_text,
@@ -341,6 +361,12 @@ def _build_server(engine_root: Path):
                 time.sleep(0.1)
             raise ProtocolError("placement_unverified", f"could not verify STT placement: {last}")
 
+        def _press_enter(self):
+            inject = self._inject_module
+            time.sleep(0.15)  # let the target app consume the paste first
+            inject._send([inject._key_event(vk=inject.VK_RETURN),
+                          inject._key_event(vk=inject.VK_RETURN, flags=inject.KEYEVENTF_KEYUP)])
+
         def _cmd_set_config(self, params):
             if not isinstance(params, dict) or not params:
                 raise ProtocolError("bad_request", "set_config needs a non-empty object")
@@ -349,6 +375,7 @@ def _build_server(engine_root: Path):
             if unknown:
                 raise ProtocolError("unknown_key", f"unknown config keys: {', '.join(unknown)}")
             self._context_awareness = bool(params.get("context_awareness", self._context_awareness))
+            self._cleanup_enabled = bool(params.get("cleanup_enabled", self._cleanup_enabled))
             self._default_context_profile = str(params.get("default_context_profile") or self._default_context_profile)
             result = super()._cmd_set_config(upstream) if upstream else self._config_payload()
             requested = str(upstream.get("device") or self.cfg.device).upper()
