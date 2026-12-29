@@ -117,6 +117,10 @@ class StdoutBridge:
 
 
 def main() -> int:
+    # The host speaks UTF-8; a frozen Windows build otherwise uses the ANSI code
+    # page and breaks the pipe on the first non-ASCII window title.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     app = Metatron()
     dispatcher = Dispatcher(app)
     bridge = StdoutBridge(app)
