@@ -83,6 +83,9 @@ class EventBus:
 
     def tail(self, after_seq: int = 0, limit: int = 200) -> list[dict[str, Any]]:
         limit = min(max(1, int(limit)), 1000)
+        if after_seq < 0:  # newest rows, still returned oldest-first
+            first = self.db.query("SELECT seq FROM events ORDER BY seq DESC LIMIT 1 OFFSET ?", (limit - 1,))
+            after_seq = first[0]["seq"] - 1 if first else 0
         rows = self.db.query(
             "SELECT seq,ts,topic,source,payload_json FROM events WHERE seq>? ORDER BY seq LIMIT ?",
             (int(after_seq), limit),

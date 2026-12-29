@@ -282,7 +282,8 @@ class SpeechRuntime:
         rule=self.app_policy(app_id) if self.app_policy else {"app_id":app_id.lower(),"privacy_action":"allow","context_profile":self.settings.default_context_profile,"matched":False}
         action=str(rule.get("privacy_action") or "allow").lower(); profile=str(rule.get("context_profile") or self.settings.default_context_profile).lower(); paused=bool(self.settings.privacy_pause_enabled and action=="pause"); allow_context=action!="no_context"
         self._active_app={"app_id":app_id,"app_name":app_name,"privacy_action":action,"context_profile":profile,"paused_by_policy":paused,"context_allowed":allow_context,"matched":bool(rule.get("matched",False))}
-        self.bus.emit("speech.active_app","speech",dict(self._active_app))
+        # Window titles: live UI only, never written to the event log.
+        self.bus.emit_ephemeral("speech.active_app","speech",dict(self._active_app))
         sig=f"{app_id.lower()}|{paused}|{allow_context}|{profile}"
         if sig==self._privacy_rule_signature:return
         self._privacy_rule_signature=sig
@@ -313,7 +314,7 @@ class SpeechRuntime:
             if state == 'LISTENING': self.presence.user_started()
             elif state == 'TRANSCRIBING': self.presence.asr_started()
             elif state in {'READY','IDLE','INJECTED','NOSPEECH','PRIVACY_PAUSED'}:
-                self.presence.user_stopped()
+                self.presence.asr_completed()
                 if state == 'INJECTED':
                     self._emit_final_transcript(obj, status='completed')
                 elif state == 'PRIVACY_PAUSED':
@@ -323,7 +324,7 @@ class SpeechRuntime:
                         'active_app': dict(self._active_app or {}),
                     })
             elif state == 'INJECTION_BLOCKED':
-                self.presence.user_stopped()
+                self.presence.asr_completed()
                 self.presence.signal('warning', str(obj.get('detail') or 'Text injection was blocked by Windows integrity/UIPI policy'), source='speech')
                 self._emit_final_transcript(obj,status='injection_blocked')
                 self.bus.emit('speech.injection.blocked', 'speech', {'detail':str(obj.get('detail') or ''),'transcript':str(obj.get('transcript') or ''),'method':self.settings.injection_method})
