@@ -118,6 +118,7 @@ class Dispatcher:
                 self.app.speech.settings.model = str(result.get("model", "parakeet-unified-en-0.6b"))
                 self.app.speech.settings.device_order = ("NPU", "GPU", "CPU")
                 self.app.speech.settings.cleanup_enabled = bool(result.get("cleanup_enabled", True))
+                self.app.speech.settings.live_typing = bool(result.get("live_typing", True))
                 self.app.speech.settings.hotkey = str(result.get("hotkey", "right ctrl"))
                 self.app.speech.settings.mode = str(result.get("mode", "hold"))
                 self.app.speech.settings.injection_method = str(result.get("injection_method", "paste"))

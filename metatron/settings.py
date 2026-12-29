@@ -100,6 +100,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "mode": "hold",
         "injection_method": "paste",
         "cleanup_enabled": True,
+        "live_typing": True,
     },
     "voice": {
         "tts_enabled": True,

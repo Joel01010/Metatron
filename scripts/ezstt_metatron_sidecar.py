@@ -33,6 +33,7 @@ METATRON_ONLY_CONFIG_KEYS = {
     "dictionary_enabled",
     "default_context_profile",
     "cleanup_enabled",
+    "live_typing",
 }
 
 
@@ -145,6 +146,103 @@ def _apply_dictionary(text: str, compiled: list[tuple[re.Pattern[str], str, str]
     return result, matched
 
 
+# Words that may be the first half of a spoken command: never type them early.
+_COMMAND_LEADS = {"exclamation", "question", "full", "new", "okay", "ok", "send"}
+
+
+def _hold_words(terms: list[str]) -> set[str]:
+    """Command leads plus every non-final word of multi-word dictionary terms."""
+    held = set(_COMMAND_LEADS)
+    for term in terms:
+        held.update(word.lower() for word in term.split()[:-1])
+    return held
+
+
+def _live_delta(typed: str, raw: str, render, holds: set[str]) -> str:
+    """Text that is safe to append now, given what was committed so far.
+
+    Live typing never deletes, so anything a later word could rewrite waits:
+    the last (possibly half-decoded) word, command leads, trailing punctuation.
+    """
+    words = raw.strip().split(" ")[:-1]
+    while words and words[-1].strip(",.;:!?").lower() in holds:
+        words.pop()
+    stable = render(" ".join(words))[0].rstrip(" \t,.;:!?")
+    return stable[len(typed):] if stable.startswith(typed) else ""
+
+
+def _live_safe_hotkey(spec: str) -> bool:
+    """Chunks are pasted while the hotkey is held: Shift/Alt/Win would turn Ctrl+V into something else."""
+    spec = spec.lower()
+    return not any(key in spec for key in ("shift", "alt", "win", "copilot"))
+
+
+class LiveSession:
+    """One hold of the hotkey: decode while the user speaks and type what is stable."""
+
+    def __init__(self, source, make_streamer, render, type_text, may_type, holds, on_done, previous=None):
+        self.source, self.make_streamer, self.render = source, make_streamer, render
+        self.type_text, self.may_type, self.holds, self.on_done = type_text, may_type, holds, on_done
+        self.previous = previous
+        self.released = threading.Event()
+        self.samples = None
+        self.raw = self.final = self.typed = self.error = ""
+        self.send = self.blocked = False
+        self.thread = threading.Thread(target=self._run, name="metatron-live", daemon=True)
+
+    def release(self, samples) -> None:
+        self.samples = samples
+        self.released.set()
+
+    def _commit(self, _t0, _t1, text) -> None:
+        self.raw += text
+
+    def _type(self, text: str) -> None:
+        if not text or self.blocked:
+            return
+        if not self.may_type():  # sticky: never resume half way through a sentence
+            self.blocked = True
+            return
+        self.type_text(text)
+        self.typed += text
+
+    def _run(self) -> None:
+        try:
+            if self.previous is not None:  # keep utterances in order
+                self.previous.join()
+                self.previous = None
+            streamer = self.make_streamer(self._commit)
+            seen = fed = 0
+            while not self.released.wait(0.1):
+                with self.source._lock:
+                    if self.released.is_set():
+                        break
+                    chunks = self.source._chunks[seen:]
+                for chunk in chunks:
+                    streamer.feed(chunk)
+                    fed += len(chunk)
+                seen += len(chunks)
+                self._type(_live_delta(self.typed, self.raw, self.render, self.holds))
+            streamer.feed(self.samples[fed:])
+            streamer.flush()
+            self.final, self.send = self.render(self.raw.strip())
+            keep = len(os.path.commonprefix([self.typed, self.final]))
+            if keep < len(self.typed):
+                print(f"[metatron] live text diverged after {keep} characters", file=sys.stderr)
+            self._type(self.final[keep:])
+        except Exception as exc:
+            self.error = str(exc)
+        finally:
+            self.on_done(self)
+
+
+def _foreground_window() -> int:
+    if os.name != "nt":
+        return 0
+    import ctypes
+    return int(ctypes.WinDLL("user32").GetForegroundWindow() or 0)
+
+
 def _foreground_app() -> dict[str, str]:
     """Best-effort foreground application identity without third-party deps."""
     if os.name != "nt":
@@ -196,14 +294,36 @@ def _build_server(engine_root: Path):
     # HotkeyListener therefore receives the privacy-aware callback from the
     # beginning, allowing policy to block capture before audio/transcription.
     native_on_activate = App._on_activate
+    native_on_deactivate = App._on_deactivate
 
     def metatron_on_activate(app_self):
         if bool(getattr(app_self, "_metatron_privacy_paused", False)):
             app_self._emit("PRIVACY_PAUSED", "dictation paused for the active application")
             return
-        return native_on_activate(app_self)
+        was_capturing = app_self.is_capturing
+        native_on_activate(app_self)
+        start_live = getattr(app_self, "_metatron_start_live", None)
+        if start_live is not None and app_self.is_capturing and not was_capturing:
+            start_live()
+
+    def metatron_on_deactivate(app_self):
+        live = getattr(app_self, "_metatron_live", None)
+        if live is None:
+            return native_on_deactivate(app_self)
+        # Mirrors App._on_deactivate, but the audio goes to the live session
+        # instead of the batch queue. Runs in the keyboard hook: stay fast.
+        with app_self._lock:
+            if not app_self._capturing:
+                return
+            app_self._capturing = False
+            app_self._metatron_live = None
+            if app_self._watchdog is not None:
+                app_self._watchdog.cancel()
+                app_self._watchdog = None
+            live.release(app_self.source.stop())
 
     App._on_activate = metatron_on_activate
+    App._on_deactivate = metatron_on_deactivate
 
     class MetatronServer(Server):
         def _cmd_list_ov_devices(self, params):
@@ -226,6 +346,8 @@ def _build_server(engine_root: Path):
             self._dictionary: list[tuple[re.Pattern[str], str, str]] = []
             self._context_awareness = True
             self._cleanup_enabled = True
+            self._live_typing = True
+            self._last_live: threading.Thread | None = None
             self._format_dictation = _load_formatter()
             self._default_context_profile = "general"
             self._policy = {
@@ -265,21 +387,11 @@ def _build_server(engine_root: Path):
                         "context_profile": (policy.get("context_profile") if policy_matches else self._default_context_profile) or self._default_context_profile,
                     })
                     return None
-                cleaned, send = self._format_dictation(raw_text) if self._cleanup_enabled else (raw_text, False)
-                final_text, matched = _apply_dictionary(cleaned, self._dictionary)
+                final_text, send, matched = self._render(raw_text)
                 result = self._native_inject_text(final_text, *iargs, **ikwargs)
                 if send:
                     self._press_enter()
-                self._send({
-                    "event": "transcript",
-                    "text": final_text,
-                    "raw_text": raw_text if final_text != raw_text else "",
-                    "final": True,
-                    "status": "completed",
-                    **active,
-                    "context_profile": (policy.get("context_profile") if policy_matches else self._default_context_profile) or self._default_context_profile,
-                    "dictionary_matches": matched,
-                })
+                self._send_transcript(raw_text, final_text, matched, active, policy)
                 return result
 
             inject_module.inject_text = metatron_inject_text
@@ -300,6 +412,8 @@ def _build_server(engine_root: Path):
             # launching active-app monitoring here preserves the upstream rule
             # that hello is always the first JSONL line.
             super()._boot()
+            if self.app is not None:
+                self.app._metatron_start_live = self._start_live
             if self._app_thread is None:
                 self._app_thread = threading.Thread(target=self._active_app_loop, name="metatron-active-app", daemon=True)
                 self._app_thread.start()
@@ -310,6 +424,7 @@ def _build_server(engine_root: Path):
             finally:
                 self._inject_module.inject_text = self._native_inject_text
                 App._on_activate = native_on_activate
+                App._on_deactivate = native_on_deactivate
                 App._emit = self._native_app_emit
 
         def _active_app_loop(self):
@@ -361,9 +476,78 @@ def _build_server(engine_root: Path):
                 time.sleep(0.1)
             raise ProtocolError("placement_unverified", f"could not verify STT placement: {last}")
 
+        def _render(self, raw: str) -> tuple[str, bool, list[str]]:
+            cleaned, send = self._format_dictation(raw) if self._cleanup_enabled else (raw, False)
+            final, matched = _apply_dictionary(cleaned, self._dictionary)
+            return final, send, matched
+
+        def _send_transcript(self, raw, final_text, matched, active, policy, status="completed"):
+            matches = bool(active.get("app_id")) and str(active.get("app_id")).casefold() == str(
+                policy.get("app_id") or "").casefold()
+            self._send({
+                "event": "transcript",
+                "text": final_text,
+                "raw_text": raw if final_text != raw else "",
+                "final": True,
+                "status": status,
+                **active,
+                "context_profile": (policy.get("context_profile") if matches else "") or self._default_context_profile,
+                "dictionary_matches": matched,
+            })
+
+        def _start_live(self):
+            app = self.app
+            app._metatron_live = None
+            cfg = app.cfg
+            if not (self._live_typing and cfg.injection_method == "paste" and _live_safe_hotkey(cfg.hotkey)
+                    and hasattr(app.transcriber, "encode_window") and hasattr(app.source, "_chunks")):
+                return  # batch dictation on release
+            from ezstt.parakeet import ParakeetChunkStreamer
+
+            window = _foreground_window()
+
+            def may_type() -> bool:
+                current = str(self._active_app.get("app_id") or "").casefold()
+                paused = self._policy.get("paused") and current == str(self._policy.get("app_id") or "").casefold()
+                return not paused and _foreground_window() == window
+
+            def type_text(text):
+                self._native_inject_text(text, method="paste", restore_clipboard=cfg.restore_clipboard,
+                                         paste_delay_ms=cfg.paste_delay_ms)
+
+            transcriber = app.transcriber
+            live = LiveSession(
+                app.source,
+                lambda on_committed: ParakeetChunkStreamer(transcriber, app.infer_lock, on_committed=on_committed),
+                lambda raw: self._render(raw)[:2],
+                type_text, may_type,
+                _hold_words([term for _, _, term in self._dictionary]),
+                self._finish_live, self._last_live)
+            self._last_live = live.thread
+            app._metatron_live = live
+            live.thread.start()
+
+        def _finish_live(self, live):
+            app = self.app
+            if live.error:
+                app._emit("ERROR", f"live transcription failed: {live.error}")
+            elif not live.raw.strip():
+                app._emit("NOSPEECH", "(no speech detected)")
+            else:
+                if live.send and not live.blocked and live.may_type():
+                    self._press_enter()
+                self._send_transcript(live.raw.strip(), live.final, self._render(live.raw.strip())[2],
+                                      dict(self._active_app), dict(self._policy))
+                app._emit("INJECTED", "live text typed" if not live.blocked
+                          else "typing stopped: the window changed")
+            app._idle_after_result()
+
         def _press_enter(self):
             inject = self._inject_module
             time.sleep(0.15)  # let the target app consume the paste first
+            deadline = time.monotonic() + 1.0  # a still-held Ctrl would make this Ctrl+Enter
+            while inject.user32.GetAsyncKeyState(inject.VK_CONTROL) & 0x8000 and time.monotonic() < deadline:
+                time.sleep(0.02)
             inject._send([inject._key_event(vk=inject.VK_RETURN),
                           inject._key_event(vk=inject.VK_RETURN, flags=inject.KEYEVENTF_KEYUP)])
 
@@ -377,6 +561,7 @@ def _build_server(engine_root: Path):
             self._context_awareness = bool(params.get("context_awareness", self._context_awareness))
             self._cleanup_enabled = bool(params.get("cleanup_enabled", self._cleanup_enabled))
             self._default_context_profile = str(params.get("default_context_profile") or self._default_context_profile)
+            self._live_typing = bool(params.get("live_typing", self._live_typing))
             result = super()._cmd_set_config(upstream) if upstream else self._config_payload()
             requested = str(upstream.get("device") or self.cfg.device).upper()
             proof = self._wait_for_placement(requested)

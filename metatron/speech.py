@@ -35,6 +35,7 @@ class SpeechSettings:
     model: str = 'parakeet-unified-en-0.6b'
     device_order: tuple[str, ...] = ('NPU', 'GPU', 'CPU')
     cleanup_enabled: bool = True
+    live_typing: bool = True
     injection_method: str = 'paste'
     mode: str = 'hold'
     hotkey: str = 'right ctrl'
@@ -190,6 +191,7 @@ class SpeechRuntime:
                 'dictionary_enabled': self.settings.dictionary_enabled,
                 'default_context_profile': self.settings.default_context_profile,
                 'cleanup_enabled': self.settings.cleanup_enabled,
+                'live_typing': self.settings.live_typing,
             }
             try:
                 # A cold Parakeet/NPU compile can exceed a minute; the pinned EZSTT

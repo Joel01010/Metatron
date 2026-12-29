@@ -187,6 +187,7 @@ class Metatron:
                 model=str(speech_cfg.get("model", self.config.speech_model)),
                 device_order=("NPU", "GPU", "CPU"),
                 cleanup_enabled=bool(speech_cfg.get("cleanup_enabled", True)),
+                live_typing=bool(speech_cfg.get("live_typing", True)),
                 injection_method=str(speech_cfg.get("injection_method", self.config.speech_injection_method)),
                 mode=str(speech_cfg.get("mode", self.config.speech_mode)),
                 hotkey=str(speech_cfg.get("hotkey", self.config.speech_hotkey)),
